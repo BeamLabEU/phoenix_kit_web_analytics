@@ -3131,3 +3131,23 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "The total counts each visit once. A visit two rules judged is under both rules, so the rules can add up to more than the total."
 msgstr ""
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:889
+#, elixir-autogen, elixir-format
+msgid "Custom range"
+msgstr ""
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:88
+#, elixir-autogen, elixir-format
+msgid "First day of the range"
+msgstr ""
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:884
+#, elixir-autogen, elixir-format
+msgid "Last 14 days"
+msgstr ""
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:101
+#, elixir-autogen, elixir-format
+msgid "Last day of the range"
+msgstr ""

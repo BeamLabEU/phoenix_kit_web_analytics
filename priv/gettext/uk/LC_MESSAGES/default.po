@@ -3145,3 +3145,23 @@ msgstr "«JavaScript жодного разу не виконувався» мо�
 #, elixir-autogen, elixir-format
 msgid "The total counts each visit once. A visit two rules judged is under both rules, so the rules can add up to more than the total."
 msgstr "У підсумку кожен візит рахується один раз. Візит, який позначили два правила, враховано в обох, тому сума за правилами може бути більшою за підсумок."
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:889
+#, elixir-autogen, elixir-format
+msgid "Custom range"
+msgstr "Власний період"
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:88
+#, elixir-autogen, elixir-format
+msgid "First day of the range"
+msgstr "Перший день періоду"
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:884
+#, elixir-autogen, elixir-format
+msgid "Last 14 days"
+msgstr "Останні 14 днів"
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:101
+#, elixir-autogen, elixir-format
+msgid "Last day of the range"
+msgstr "Останній день періоду"
