@@ -212,8 +212,8 @@ defmodule PhoenixKitWebAnalytics.Reports do
 
   @doc """
   The first and last day of a `"custom"` period, both included, from what the
-  URL gave — each a `Date`, an ISO 8601 string, or anything else for "not
-  given".
+  URL gave — each a `Date`, a `DateTime`, a `NaiveDateTime` (its date) or an
+  ISO 8601 string, or anything else for "not given".
 
   The values come from a URL anyone can edit, so every input gives a range
   rather than an error: a missing or unreadable last day is today, a missing

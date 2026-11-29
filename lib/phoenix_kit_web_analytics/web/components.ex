@@ -86,7 +86,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
             today={@today}
             size="sm"
             bare
-            wrapper_class="w-40"
+            wrapper_class="w-52"
             aria-label={gettext("First day of the range")}
           />
           <span class="text-sm text-base-content/60" aria-hidden="true">–</span>
@@ -99,7 +99,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           today={@today}
           size="sm"
           bare
-          wrapper_class="w-40"
+          wrapper_class="w-52"
           aria-label={gettext("Last day of the range")}
         />
       <% else %>

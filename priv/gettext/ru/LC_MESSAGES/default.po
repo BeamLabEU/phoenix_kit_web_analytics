@@ -3156,7 +3156,7 @@ msgstr "Свой период"
 msgid "First day of the range"
 msgstr "Первый день периода"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:884
+#: lib/phoenix_kit_web_analytics/web/components.ex:888
 #, elixir-autogen, elixir-format
 msgid "Last 14 days"
 msgstr "Последние 14 дней"

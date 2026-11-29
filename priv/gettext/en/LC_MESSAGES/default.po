@@ -3143,7 +3143,7 @@ msgstr "Custom range"
 msgid "First day of the range"
 msgstr "First day of the range"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:884
+#: lib/phoenix_kit_web_analytics/web/components.ex:888
 #, elixir-autogen, elixir-format
 msgid "Last 14 days"
 msgstr "Last 14 days"

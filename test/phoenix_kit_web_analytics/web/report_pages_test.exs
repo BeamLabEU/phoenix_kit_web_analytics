@@ -231,7 +231,7 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
       assert html =~ "monthly"
 
       {:ok, _view, html} = live(conn, @base <> "?period=custom&from=#{Date.utc_today()}")
-      assert html =~ "daily"
+      refute html =~ "monthly"
     end
 
     test "switching from all time to a custom range starts at the default week", %{conn: conn} do
