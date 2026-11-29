@@ -105,6 +105,7 @@ defmodule PhoenixKitWebAnalytics.Web.EventsLive do
         period={@period}
         from={@from_date}
         to={@to_date}
+        today={@today}
         site={@site}
         sites={@sites}
         path={@path}

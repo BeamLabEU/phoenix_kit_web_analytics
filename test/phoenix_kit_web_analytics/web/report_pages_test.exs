@@ -196,6 +196,65 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
       assert_patch(view, Paths.dashboard() <> "?period=30d")
     end
 
+    test "a reversed pair in the URL shows, and patches, as the swapped range", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @base <> "?period=custom&from=2026-01-05&to=2026-01-01")
+
+      assert has_element?(view, "input[type='date'][name='from'][value='2026-01-01']")
+      assert has_element?(view, "input[type='date'][name='to'][value='2026-01-05']")
+
+      view
+      |> element("form[phx-change='filter']")
+      |> render_change(%{"period" => "custom", "from" => "2026-01-05", "to" => "2026-01-01"})
+
+      assert_patch(view, Paths.dashboard() <> "?from=2026-01-01&period=custom&to=2026-01-05")
+    end
+
+    test "the overview's drill-down links keep the custom range", %{conn: conn} do
+      insert_event(%{path: "/inside", inserted_at: days_ago(20)})
+
+      from = Date.utc_today() |> Date.add(-25) |> Date.to_iso8601()
+      to = Date.utc_today() |> Date.add(-15) |> Date.to_iso8601()
+      query = "?from=#{from}&period=custom&to=#{to}"
+
+      {:ok, view, _html} = live(conn, @base <> "?period=custom&from=#{from}&to=#{to}")
+
+      assert has_element?(view, "a[href='#{Paths.pages() <> query}']")
+      assert has_element?(view, "a[href='#{Paths.sources() <> query}']")
+    end
+
+    test "a custom range over 92 days is charted by month", %{conn: conn} do
+      insert_event(%{path: "/long-ago", inserted_at: days_ago(150)})
+
+      from = Date.utc_today() |> Date.add(-200) |> Date.to_iso8601()
+
+      {:ok, _view, html} = live(conn, @base <> "?period=custom&from=#{from}")
+      assert html =~ "monthly"
+
+      {:ok, _view, html} = live(conn, @base <> "?period=custom&from=#{Date.utc_today()}")
+      assert html =~ "daily"
+    end
+
+    test "switching from all time to a custom range starts at the default week", %{conn: conn} do
+      {:ok, view, _html} = live(conn, @base <> "?period=all")
+
+      refute has_element?(view, "input[name='from']")
+
+      view
+      |> element("form[phx-change='filter']")
+      |> render_change(%{"period" => "custom"})
+
+      today = Date.utc_today()
+
+      assert_patch(view, Paths.dashboard() <> "?period=custom")
+
+      assert has_element?(
+               view,
+               "input[type='date'][name='from'][value='#{Date.add(today, -6)}']"
+             )
+
+      assert has_element?(view, "input[type='date'][name='to'][value='#{today}']")
+    end
+
     test "unreadable days in the URL give a range instead of crashing", %{conn: conn} do
       assert {:ok, view, _html} = live(conn, @base <> "?period=custom&from=nonsense&to=")
 

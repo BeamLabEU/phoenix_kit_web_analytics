@@ -600,6 +600,72 @@ defmodule PhoenixKitWebAnalytics.ReportsTest do
     end
   end
 
+  describe "a custom range" do
+    defp custom(from, to, now \\ ~U[2026-06-30 12:00:00Z]),
+      do: Reports.filter(period: "custom", from: from, to: to, now: now)
+
+    test "charted by month starts at the oldest data, not at the range's first day" do
+      insert_event(%{inserted_at: ~U[2026-03-15 12:00:00Z]})
+      insert_event(%{inserted_at: ~U[2026-05-02 12:00:00Z]})
+
+      filter = custom("2000-01-01", "2026-06-30")
+      assert Reports.bucket_for(filter) == :month
+
+      series = Reports.timeseries(filter, :month)
+
+      assert Enum.map(series, &{DateTime.to_date(&1.bucket), &1.pageviews}) == [
+               {~D[2026-03-01], 1},
+               {~D[2026-04-01], 0},
+               {~D[2026-05-01], 1},
+               {~D[2026-06-01], 0}
+             ]
+    end
+
+    test "the monthly chart never starts before the range's own first day" do
+      insert_event(%{inserted_at: ~U[2025-01-15 12:00:00Z]})
+      insert_event(%{inserted_at: ~U[2026-05-02 12:00:00Z]})
+
+      series = Reports.timeseries(custom("2026-01-10", "2026-06-30"), :month)
+
+      assert [~D[2026-01-01] | _] = Enum.map(series, &DateTime.to_date(&1.bucket))
+      assert length(series) == 6
+    end
+
+    test "the monthly chart of a range with no data is its last month only" do
+      assert [%{pageviews: 0, bucket: ~U[2026-06-01 00:00:00Z]}] =
+               Reports.timeseries(custom("2000-01-01", "2026-06-30"), :month)
+    end
+
+    test "the monthly chart of a range older than all data is its last month only" do
+      insert_event(%{inserted_at: ~U[2026-05-02 12:00:00Z]})
+
+      assert [%{pageviews: 0, bucket: ~U[2001-01-01 00:00:00Z]}] =
+               Reports.timeseries(custom("2000-01-01", "2001-01-31"), :month)
+    end
+
+    test "a daily chart has one bucket per day of the range" do
+      series = Reports.timeseries(custom("2026-06-01", "2026-06-10"), :day)
+
+      assert length(series) == 10
+      assert DateTime.to_date(hd(series).bucket) == ~D[2026-06-01]
+      assert DateTime.to_date(List.last(series).bucket) == ~D[2026-06-10]
+    end
+
+    test "previous_overview/1 is the window of the same length just before the range" do
+      insert_event(%{inserted_at: ~U[2026-06-05 12:00:00Z], visitor_id: "now-1"})
+      insert_event(%{inserted_at: ~U[2026-06-06 12:00:00Z], visitor_id: "now-2"})
+      insert_event(%{inserted_at: ~U[2026-06-08 12:00:00Z], visitor_id: "now-3"})
+      insert_event(%{inserted_at: ~U[2026-06-02 12:00:00Z], visitor_id: "before"})
+      insert_event(%{inserted_at: ~U[2026-05-25 12:00:00Z], visitor_id: "older"})
+
+      # 2026-06-04 .. 2026-06-09 (six days) against 2026-05-29 .. 2026-06-03.
+      filter = custom("2026-06-04", "2026-06-09")
+
+      assert Reports.overview(filter).pageviews == 3
+      assert Reports.previous_overview(filter).pageviews == 1
+    end
+  end
+
   describe "recent_hits/2 event types" do
     test "filters to interaction and to leave" do
       insert_event(%{path: "/pv"})

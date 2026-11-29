@@ -100,11 +100,13 @@ Under **Web Analytics** in the PhoenixKit sidebar:
 | Rate limits | The installed rate-limit rules, what each allowed and refused on this server, and the latest refusals |
 | Settings | Collection rules, bot detection, retention, interaction and client-script switches, session recordings, alerts, stored-data stats, installation checklist |
 
-Overview, Sessions, Pages, Acquisition, Technology and Events take a period: today, yesterday, the last 7, 14, 30 or 90 days,
-the last 12 months, all time, or a **custom range** — its first and last day
-are picked in two date fields (core's `date_input`) and kept in the URL
-(`?period=custom&from=2026-03-01&to=2026-03-10`). A range longer than 92 days
-is charted by month.
+Overview, Sessions, Pages, Acquisition, Technology and Events take a period:
+today, yesterday, the last 7, 14, 30 or 90 days, the last 12 months, all time,
+or a **custom range**. A custom range's first and last day are picked in two
+date fields (core's `date_input`), both included, and kept in the URL
+(`?period=custom&from=2026-03-01&to=2026-03-10`). Like every other period, its
+days are UTC days, not the viewer's local ones. A range longer than 92 days is
+charted by month, from the first month with data.
 
 Charts are core's server-rendered SVG components — no charting library, no
 JavaScript in the admin either.

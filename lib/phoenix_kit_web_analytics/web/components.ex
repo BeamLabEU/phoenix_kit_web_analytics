@@ -48,6 +48,11 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   attr :period, :string, required: true
   attr :from, Date, default: nil, doc: "the first day of the shown window"
   attr :to, Date, default: nil, doc: "the last day of the shown window"
+
+  attr :today, Date,
+    default: nil,
+    doc: "the current UTC day, as the filter was built (the latest day a range can end on)"
+
   attr :site, :string, default: nil
   attr :sites, :list, default: []
   attr :path, :string, default: nil, doc: "the active path filter, if any"
@@ -60,9 +65,6 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
     doc: "read from raw events for the switches' sake (theirs, or a setting counting a flag in)"
 
   def filter_bar(assigns) do
-    # Report days are UTC days, so "today" is too.
-    assigns = assign(assigns, :today, Date.utc_today())
-
     ~H"""
     <form id={@id} phx-change="filter" class="flex flex-wrap items-center gap-2">
       <input :if={@path} type="hidden" name="path" value={@path} />
@@ -84,10 +86,10 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
             today={@today}
             size="sm"
             bare
-            wrapper_class="w-36"
+            wrapper_class="w-40"
             aria-label={gettext("First day of the range")}
           />
-          <span class="text-sm text-base-content/60">–</span>
+          <span class="text-sm text-base-content/60" aria-hidden="true">–</span>
         </div>
         <.date_input
           id={"#{@id}-to"}
@@ -97,7 +99,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           today={@today}
           size="sm"
           bare
-          wrapper_class="w-36"
+          wrapper_class="w-40"
           aria-label={gettext("Last day of the range")}
         />
       <% else %>
@@ -212,6 +214,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   attr :period, :string, default: nil
   attr :from, Date, default: nil
   attr :to, Date, default: nil
+  attr :today, Date, default: nil
   attr :site, :string, default: nil
   attr :sites, :list, default: []
   attr :path, :string, default: nil
@@ -230,6 +233,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         period={@period}
         from={@from}
         to={@to}
+        today={@today}
         site={@site}
         sites={@sites}
         path={@path}

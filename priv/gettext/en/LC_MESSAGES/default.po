@@ -3133,12 +3133,12 @@ msgstr "“Never ran JavaScript” can be wrong about a person who left before t
 msgid "The total counts each visit once. A visit two rules judged is under both rules, so the rules can add up to more than the total."
 msgstr "The total counts each visit once. A visit two rules judged is under both rules, so the rules can add up to more than the total."
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:889
+#: lib/phoenix_kit_web_analytics/web/components.ex:893
 #, elixir-autogen, elixir-format
 msgid "Custom range"
 msgstr "Custom range"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:88
+#: lib/phoenix_kit_web_analytics/web/components.ex:90
 #, elixir-autogen, elixir-format
 msgid "First day of the range"
 msgstr "First day of the range"
@@ -3148,7 +3148,7 @@ msgstr "First day of the range"
 msgid "Last 14 days"
 msgstr "Last 14 days"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:101
+#: lib/phoenix_kit_web_analytics/web/components.ex:103
 #, elixir-autogen, elixir-format
 msgid "Last day of the range"
 msgstr "Last day of the range"

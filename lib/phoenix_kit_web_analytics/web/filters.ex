@@ -24,17 +24,21 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
   @doc """
   Reads `period`, `from`, `to`, `site`, `path`, `flagged` and `bots` from the
   URL params and assigns `:filter`, `:period`, `:from_date`, `:to_date`,
-  `:site`, `:path`, `:sites`, and `:bucket`. `from` and `to` are the days of
-  the `custom` period; `:from_date` and `:to_date` are the first and last day
-  of whichever window is shown.
+  `:site`, `:path`, `:sites`, `:today` and `:bucket`. `from` and `to` are the
+  days of the `custom` period; `:from_date` and `:to_date` are the first and
+  last day of whichever window is shown; `:today` is the UTC day the filter was
+  built on.
 
   Unknown period values fall back to the default rather than erroring — these
   come from a URL anyone can edit.
   """
   @spec assign_filter(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
   def assign_filter(socket, params) do
+    now = DateTime.utc_now()
+
     filter =
       Reports.filter(
+        now: now,
         period: params["period"],
         from: params["from"],
         to: params["to"],
@@ -51,6 +55,7 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
       period: filter.period,
       from_date: from_date,
       to_date: to_date,
+      today: DateTime.to_date(now),
       site: filter.site,
       path: filter.path,
       bucket: Reports.bucket_for(filter),
@@ -68,17 +73,22 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
   Empty values are dropped, so the default view has a clean URL. `from` and
   `to` are kept only for the `custom` period — the filter form carries the
   shown window's days under every period, so that choosing "Custom range"
-  starts from them.
+  starts from them. A reversed pair is written swapped, as the page shows it.
   """
   @spec patch_to(String.t(), map()) :: String.t()
   def patch_to(path, params) do
     custom? = params["period"] == "custom"
 
+    {from, to} =
+      if custom?,
+        do: ordered(date_param(params["from"]), date_param(params["to"])),
+        else: {nil, nil}
+
     query =
       %{
         "period" => params["period"],
-        "from" => if(custom?, do: date_param(params["from"])),
-        "to" => if(custom?, do: date_param(params["to"])),
+        "from" => from,
+        "to" => to,
         "site" => params["site"],
         "path" => path_param(params["path"]),
         "flagged" => switch_param(params["flagged"]),
@@ -181,6 +191,10 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
   end
 
   defp date_param(_value), do: nil
+
+  # ISO 8601 days sort as text.
+  defp ordered(from, to) when is_binary(from) and is_binary(to) and from > to, do: {to, from}
+  defp ordered(from, to), do: {from, to}
 
   # Only an absolute path is a path filter; anything else from the URL is
   # ignored rather than matching nothing.

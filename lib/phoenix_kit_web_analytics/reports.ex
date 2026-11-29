@@ -126,7 +126,7 @@ defmodule PhoenixKitWebAnalytics.Reports do
   ]
 
   # A custom range can't start before this: it arrives from a URL anyone can
-  # edit, and a chart from year 1 would be thousands of empty buckets.
+  # edit, and a range from year 1 would reach into thousands of months.
   @earliest_custom_date ~D[2000-01-01]
   # A custom range longer than this is charted by month, like "12m".
   @max_daily_buckets 92
@@ -153,8 +153,8 @@ defmodule PhoenixKitWebAnalytics.Reports do
     * `:period` — one of `periods/0`'s values; an unknown value falls back to
       the default rather than raising, since it arrives from a query parameter
     * `:from`, `:to` — the first and last day of the `"custom"` period, each a
-      `Date` or an ISO 8601 string (see `custom_range/3`); ignored for every
-      other period
+      `Date`, a `DateTime`, a `NaiveDateTime` (its date) or an ISO 8601 string
+      (see `custom_range/3`); ignored for every other period
     * `:site`, `:path` — optional restrictions
     * `:bots` — include automated traffic (default `false`)
     * `:flagged` — include the traffic the settings leave out (the site's
@@ -262,6 +262,8 @@ defmodule PhoenixKitWebAnalytics.Reports do
   defp filter_window(period, _opts, now), do: period_range(period, now)
 
   defp to_date(%Date{} = date), do: date
+  defp to_date(%DateTime{} = datetime), do: DateTime.to_date(datetime)
+  defp to_date(%NaiveDateTime{} = datetime), do: NaiveDateTime.to_date(datetime)
 
   defp to_date(value) when is_binary(value) do
     case Date.from_iso8601(value) do
@@ -1239,17 +1241,36 @@ defmodule PhoenixKitWebAnalytics.Reports do
   # "All time" starts at the oldest data, not at the 1970 lower bound of its
   # window — otherwise the chart is 680 empty months and one sliver.
   defp first_month(%{period: "all"} = filter) do
+    # `to` is exclusive (tomorrow's midnight for "all"), so with no data the
+    # series starts at the month of its last included instant — today's.
+    oldest_data_day() || last_day(filter)
+  end
+
+  # A custom range is charted by month only when it is long, and may reach back
+  # as far as 2000: it starts at the oldest data inside the window, the way
+  # "all" does, so the chart isn't hundreds of empty months.
+  defp first_month(%{period: "custom"} = filter) do
+    first = DateTime.to_date(filter.from)
+    last = last_day(filter)
+
+    case oldest_data_day() do
+      nil -> last
+      oldest -> Enum.min([Enum.max([oldest, first], Date), last], Date)
+    end
+  end
+
+  defp first_month(filter), do: DateTime.to_date(filter.from)
+
+  defp oldest_data_day do
     oldest_event = Event |> select([e], min(e.inserted_at)) |> one(nil)
     oldest_rollup = DailyStat |> select([s], min(s.date)) |> one(nil)
 
     [oldest_event && to_utc(oldest_event) |> DateTime.to_date(), oldest_rollup]
     |> Enum.reject(&is_nil/1)
-    # `to` is exclusive (tomorrow's midnight for "all"), so with no data the
-    # series starts at the month of its last included instant — today's.
-    |> Enum.min(Date, fn -> filter.to |> DateTime.add(-1, :second) |> DateTime.to_date() end)
+    |> Enum.min(Date, fn -> nil end)
   end
 
-  defp first_month(filter), do: DateTime.to_date(filter.from)
+  defp last_day(filter), do: filter.to |> DateTime.add(-1, :second) |> DateTime.to_date()
 
   # `date_trunc` returns a timestamptz, which Postgrex decodes to a DateTime
   # (microsecond precision); bucket keys are compared at second precision.

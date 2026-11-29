@@ -166,6 +166,21 @@ defmodule PhoenixKitWebAnalytics.ReportsPeriodTest do
       assert Reports.custom_range(nil, "2026-02-10", @today) == {~D[2026-02-04], ~D[2026-02-10]}
     end
 
+    test "a DateTime or NaiveDateTime stands for its date" do
+      assert Reports.custom_range(~U[2026-03-01 23:30:00Z], ~N[2026-03-10 00:15:00], @today) ==
+               {~D[2026-03-01], ~D[2026-03-10]}
+
+      filter =
+        Reports.filter(
+          period: "custom",
+          from: ~U[2026-03-01 23:30:00Z],
+          to: ~N[2026-03-10 00:15:00],
+          now: ~U[2026-04-01 09:00:00Z]
+        )
+
+      assert Reports.filter_dates(filter) == {~D[2026-03-01], ~D[2026-03-10]}
+    end
+
     test "days are kept between 2000-01-01 and today" do
       assert Reports.custom_range("0001-01-01", "2999-12-31", @today) == {~D[2000-01-01], @today}
       assert Reports.custom_range("2999-01-01", "2999-12-31", @today) == {@today, @today}
