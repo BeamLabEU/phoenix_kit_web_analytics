@@ -214,6 +214,18 @@ defmodule PhoenixKitWebAnalytics.UserAgentTest do
             {"facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
              "facebookexternalhit"},
             {"k6/0.49.0 (https://k6.io/)", "k6"},
+            # The matched marker is only in the URL; the product token names it.
+            {"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot",
+             "ChatGPT-User"},
+            {"Mozilla/5.0 (compatible; DuckDuckBot-Https/1.1; https://duckduckgo.com/duckduckbot)",
+             "DuckDuckBot-Https"},
+            {"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_10_1) AppleWebKit/600.2.5 (KHTML, like Gecko) Version/8.0.2 Safari/600.2.5 (Amazonbot/0.1; +https://developer.amazon.com/support/amazonbot)",
+             "Amazonbot"},
+            {"CCBot/2.0 (https://commoncrawl.org/faq/)", "CCBot"},
+            {"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)",
+             "PerplexityBot"},
+            {"meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+             "meta-externalagent"},
             {"Mozilla/5.0", "bare"}
           ] do
         assert UserAgent.bot_name(ua) == name, "#{ua} → #{inspect(UserAgent.bot_name(ua))}"

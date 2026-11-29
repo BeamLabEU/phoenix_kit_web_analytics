@@ -144,7 +144,9 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
   reason, bot_name, hits, pageviews, visits, visitors}` — what
   `DailyBot` stores, so a rolled-up day and the raw remainder count bots
   alike. Only bot rows, never an `"api"` event. `reason` is the row's
-  `metadata["bot"]`, or `"user_agent"` for a bot that declared itself.
+  `metadata["bot"]` when it is one of the module's rules, `"user_agent"` for
+  a bot that declared itself, or `"other"` for a reason a host passed as
+  `bot:` on a hit whose User-Agent is not a bot's.
 
   Legacy event metadata is restricted to recognized labels before aggregation.
   """
@@ -152,6 +154,9 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
   def bots(query) do
     # Older custom-event metadata could contain arbitrary values for both
     # keys. Classify it before grouping so it cannot enter permanent rollups.
+    # An unknown reason on a declared bot's row is such a leftover (its
+    # props once set it), so the row counts as the declared bot it is; on any
+    # other row it is a host's own `bot:` verdict, which no rule here made.
     labels = PhoenixKitWebAnalytics.UserAgent.bot_labels()
 
     classified =
@@ -161,9 +166,15 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
           site: fragment("COALESCE(?, '')", e.site),
           reason:
             fragment(
-              "CASE WHEN ?->>'bot' IN ('no_js', 'rate', 'webdriver', 'prefetch') THEN ?->>'bot' ELSE 'user_agent' END",
+              """
+              CASE WHEN ?->>'bot' IN ('no_js', 'rate', 'webdriver', 'prefetch') THEN ?->>'bot'
+                   WHEN ?->>'bot' IS NOT NULL AND ? IS DISTINCT FROM 'bot' THEN 'other'
+                   ELSE 'user_agent' END
+              """,
               e.metadata,
-              e.metadata
+              e.metadata,
+              e.metadata,
+              e.device_type
             ),
           bot_name:
             fragment(

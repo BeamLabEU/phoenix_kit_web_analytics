@@ -468,7 +468,7 @@ or a CDN rule.
 
 On top, **Judged automated** counts the visits each rule took out of the
 reports in the period — says it is a bot, no JavaScript, automation, speed,
-prefetch — and names the bots that say who they are (`Googlebot`, `GPTBot`:
+prefetch, or a `bot:` reason your own code passed to `track_event/2` — and names the bots that say who they are (`Googlebot`, `GPTBot`:
 a fixed product label, with a classifier marker for unknown products). The Overview says how
 many visits that was; Technology, with the **Bots** switch on, lists the
 names. These numbers come from a daily rollup of their own, so they outlive

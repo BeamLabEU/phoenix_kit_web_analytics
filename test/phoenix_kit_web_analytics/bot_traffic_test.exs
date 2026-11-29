@@ -81,6 +81,18 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
       assert Enum.map(automated.rules, & &1.reason) == ["user_agent"]
       assert Enum.map(automated.bots, & &1.bot_name) == ["Googlebot"]
     end
+
+    test "a host's own bot: reason on a browser's hit is not counted as a declared bot" do
+      enable_tracking()
+
+      assert {:ok, event} = Collector.track(hit(%{bot: "crm_import"}))
+      assert event.is_bot
+      assert event.metadata["bot"] == "crm_import"
+
+      automated = Reports.automated(Reports.filter(period: "today"))
+      assert Enum.map(automated.rules, & &1.reason) == ["other"]
+      assert automated.bots == []
+    end
   end
 
   describe "the daily rollup keeps bots" do
