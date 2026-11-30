@@ -164,8 +164,9 @@ can't, stays optional, and never writes a cookie or storage.
   fails answers `:denied` — raise, throw, exit, a return that is not one of
   the three atoms, a malformed `consent_source` — and only a clean
   `:unknown` is unknown: `unless_objected` collects on unknown, so a failure
-  must not read as one. `Consent.status/2` runs in `Plug.call/2` itself, so
-  it catches everything. Nothing is queued for a later yes.
+  must not read as one. `Consent.status/2` runs in the request process (in
+  `Plug.call/2`, or in the plug's `before_send` when no session is fetched
+  yet — the endpoint form), so it catches everything. Nothing is queued for a later yes.
 - **A LiveView session without the plug's note is objected-and-unanswered**
   (`Consent.noted/1` → `{:unknown, true}`), and notes decode by exact match.
   The note is therefore load-bearing: written for every visitor while a rule

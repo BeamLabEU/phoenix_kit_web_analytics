@@ -157,8 +157,10 @@ defmodule PhoenixKitWebAnalytics.UserAgent do
   def bot_marker(_user_agent), do: nil
 
   @products ~w(Googlebot Googlebot-Image Googlebot-Video Googlebot-News GPTBot ChatGPT-User
-    OAI-SearchBot ClaudeBot AhrefsBot bingbot DuckDuckBot YandexBot Baiduspider Applebot
-    PetalBot Bytespider MJ12bot Mail.RU_Bot 360Spider SemrushBot HeadlessChrome Java)
+    OAI-SearchBot ClaudeBot AhrefsBot bingbot DuckDuckBot DuckDuckBot-Https YandexBot
+    Baiduspider Applebot PetalBot Bytespider MJ12bot Mail.RU_Bot 360Spider SemrushBot
+    Amazonbot CCBot PerplexityBot meta-externalagent HeadlessChrome Java)
+  @known_products Map.new(@products, &{String.downcase(&1), &1})
   @product_names Map.new(@bot_markers ++ @products, &{String.downcase(&1), &1})
   @bot_labels Enum.uniq(["bare", "k6" | @bot_markers ++ Map.values(@product_names)])
   @doc false
@@ -188,14 +190,21 @@ defmodule PhoenixKitWebAnalytics.UserAgent do
 
   # ── internals ─────────────────────────────────────────────────────────────
 
+  # A known product anywhere in the header names the bot first: the marker
+  # that matched can sit in another token (ChatGPT-User's "bot" is only in
+  # its `+https://openai.com/bot` URL). Otherwise the token carrying the
+  # marker names it, when it is a product or a marker itself.
   defp named_token(user_agent, marker) do
-    user_agent
-    |> String.downcase()
-    |> String.split(~r/[\s;()]+/, trim: true)
-    |> Enum.find_value(fn token ->
-      product = token |> String.split("/", parts: 2) |> hd()
-      if String.contains?(token, marker), do: Map.get(@product_names, product)
-    end)
+    tokens =
+      user_agent
+      |> String.downcase()
+      |> String.split(~r/[\s;()]+/, trim: true)
+      |> Enum.map(&{&1, &1 |> String.split("/", parts: 2) |> hd()})
+
+    Enum.find_value(tokens, fn {_token, product} -> Map.get(@known_products, product) end) ||
+      Enum.find_value(tokens, fn {token, product} ->
+        if String.contains?(token, marker), do: Map.get(@product_names, product)
+      end)
   end
 
   # A User-Agent that is only the product token — "Mozilla/5.0", no platform

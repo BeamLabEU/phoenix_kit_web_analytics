@@ -1128,6 +1128,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   @spec bot_rule_label(String.t()) :: String.t()
   def bot_rule_label("user_agent"), do: gettext("Says it is a bot")
   def bot_rule_label("prefetch"), do: gettext("Browser prefetch, not yet a visit")
+  def bot_rule_label("other"), do: gettext("Marked by the site's own code")
   def bot_rule_label(reason), do: bot_reason_label(reason)
 
   @doc "What a bot-score level is called."

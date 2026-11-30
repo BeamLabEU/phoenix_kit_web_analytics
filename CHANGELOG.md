@@ -3,7 +3,60 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.11.0 - 2026-11-29
+
+**Schema V11 — run `mix phoenix_kit.update`.** Requires PhoenixKit core
+3.5.0 or later.
+
+### Added
+
+- **Bot traffic you can look at.** A bot that declares itself keeps a short,
+  fixed name on its rows (`metadata["bot_name"]`: `"Googlebot"`, `"GPTBot"`,
+  `"ChatGPT-User"`, `"ClaudeBot"`, … or the classifier's marker such as
+  `"curl"` for an unknown product) — never its User-Agent, a URL or an
+  address (`UserAgent.bot_name/1`).
+- **"Judged automated"** on the Overview (a line under the numbers), the
+  Bots page (a card per rule and per bot name) and Technology (a Bots card
+  while the Bots switch is on): how many visits each rule — says it is a
+  bot, never ran JavaScript, browser under automation, speed, browser
+  prefetch, or a `bot:` reason your own code passed — took out of the
+  reports, with a total that counts a visit two rules judged once
+  (`Reports.automated/1`).
+- **Schema V11: `phoenix_kit_web_analytics_daily_bots`**, a daily rollup of
+  bot traffic per site, rule and bot name, so those numbers outlive the raw
+  events (`Schemas.DailyBot`, `RollupReader.bots/1`). The migration resets
+  the rollup watermark, so the next retention pass rolls up again every day
+  still in raw events. A day already rolled up is kept as it is when it lies
+  past the retention horizon or its raw events now count fewer than its
+  stored totals, and such a day gets no bot rows: bot history starts at V11
+  for days that were already being pruned.
+- **A ceiling for the client script's clicks, scroll reports and exits** on
+  the public endpoint: 60 a minute per visitor and 6× that per address by
+  default (`config :phoenix_kit_web_analytics, client_hits_per_minute: n`;
+  `0` or `false` turns it off, anything else invalid falls back to the
+  default with one warning). Page views and custom events are not limited.
+  The Settings page states the ceiling next to the client-script switch.
+- **The endpoint form of the plug (opt-in).** `plug PhoenixKitWebAnalytics.Plug`
+  in `endpoint.ex` with `include_paths:`, `exclude_paths:`, `api: :inherit |
+  false` and `default_excludes:` (LiveDashboard, live reload and the usual
+  health checks) counts pages no router pipeline covers. With the
+  pipeline's copy kept, the first copy to see a request decides it and the
+  other only writes the session notes the LiveView hook reads; a request
+  outside a copy's scope passes to the next one. Consent is read once the
+  router has loaded the session and assigns. Keep the pipeline's copy on any
+  site with LiveView pages.
+- **Fewer client-script requests.** A page on which nothing can be recorded
+  or measured says so in a `Server-Timing: pk-analytics;desc="quiet"` entry,
+  and the client script then skips `GET …/recording`. Only on successful
+  HTML page views with `private` or `no-store` caching; a CDN that caches
+  HTML whatever its headers say needs a purge after recording or device
+  measurements are switched on. The script reads it once per document.
+- A debug log line naming the rule whenever a hit is dropped as a bot (the
+  path without its query string), so a headless test that records nothing
+  explains itself.
+- `csp_inline_tags_test.exs` fails on an inline `<script>`/`<style>` without
+  the nonce and on any inline event handler in `lib/` or the module's JS. The
+  module had none besides the beacon.
 
 ### Changed
 
@@ -18,12 +71,12 @@ All notable changes to this project are documented here. This project follows
 - The documented way to call `phoenixKitAnalytics(…)` from a page is a
   listener in the site's own JavaScript; an inline `onclick` is blocked by a
   nonce policy.
-
-### Added
-
-- `csp_inline_tags_test.exs` fails on an inline `<script>`/`<style>` without
-  the nonce and on any inline event handler in `lib/` or the module's JS. The
-  module had none besides the beacon.
+- A custom event's props (or a host's metadata) can no longer set the
+  `"bot"` reason or `"bot_name"` a row is counted under; only the
+  collector's verdict does.
+- Locked dependencies refreshed (`phoenix_kit` 3.10.0, `db_connection`
+  2.10.3 for EEF-CVE-2026-133555, `ex_aws` 2.8.2, `ex_aws_s3` 2.6.1);
+  `mix hex.audit` reports no advisories.
 
 ## 0.10.1 - 2026-11-23
 
