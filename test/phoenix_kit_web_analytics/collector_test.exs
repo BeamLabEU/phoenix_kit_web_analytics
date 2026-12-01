@@ -388,8 +388,8 @@ defmodule PhoenixKitWebAnalytics.CollectorTest do
     end
 
     test "a gap longer than the timeout starts a new session" do
-      assert {:ok, first} = Collector.track(hit(%{inserted_at: hours_ago(2)}))
-      assert {:ok, second} = Collector.track(hit())
+      assert {:ok, first} = Collector.track(hit(%{inserted_at: ~U[2026-03-10 10:00:00Z]}))
+      assert {:ok, second} = Collector.track(hit(%{inserted_at: ~U[2026-03-10 12:00:00Z]}))
 
       assert first.visitor_id == second.visitor_id
       refute first.session_id == second.session_id

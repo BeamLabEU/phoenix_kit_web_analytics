@@ -22,30 +22,43 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
   alias PhoenixKitWebAnalytics.TrafficFlags
 
   @doc """
-  Reads `period`, `site`, `path`, `flagged` and `bots` from the URL params
-  and assigns `:filter`, `:period`, `:site`, `:path`, `:sites`, and
-  `:bucket`.
+  Reads `period`, `from`, `to`, `site`, `path`, `flagged` and `bots` from the
+  URL params and assigns `:filter`, `:period`, `:from_date`, `:to_date`,
+  `:site`, `:path`, `:sites`, `:today` and `:bucket`. `from` and `to` are the
+  days of the `custom` period; `:from_date` and `:to_date` are the first and
+  last day of whichever window is shown; `:today` is the UTC day the filter was
+  built on.
 
   Unknown period values fall back to the default rather than erroring — these
   come from a URL anyone can edit.
   """
   @spec assign_filter(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
   def assign_filter(socket, params) do
+    now = DateTime.utc_now()
+
     filter =
       Reports.filter(
+        now: now,
         period: params["period"],
+        from: params["from"],
+        to: params["to"],
         site: params["site"],
         path: path_param(params["path"]),
         flagged: switch?(params["flagged"]),
         bots: switch?(params["bots"])
       )
 
+    {from_date, to_date} = Reports.filter_dates(filter)
+
     assign(socket,
       filter: filter,
       period: filter.period,
+      from_date: from_date,
+      to_date: to_date,
+      today: DateTime.to_date(now),
       site: filter.site,
       path: filter.path,
-      bucket: Reports.bucket_for(filter.period),
+      bucket: Reports.bucket_for(filter),
       # Scoped to the selected window, not all time: an all-time GROUP BY site
       # would scan the entire events table on every page load, which is the one
       # query on these pages that has no time bound to keep it cheap.
@@ -57,13 +70,23 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
   @doc """
   Builds the URL to patch to when the filter form changes.
 
-  Empty values are dropped, so the default view has a clean URL.
+  Empty values are dropped, so the default view has a clean URL. `from` and
+  `to` are kept only for the `custom` period — the filter form carries the
+  shown window's days under every period, so that choosing "Custom range"
+  starts from them. A reversed pair is written swapped, as the page shows it.
   """
   @spec patch_to(String.t(), map()) :: String.t()
   def patch_to(path, params) do
+    {from, to} =
+      if params["period"] == "custom",
+        do: Reports.custom_range(params["from"], params["to"]),
+        else: {nil, nil}
+
     query =
       %{
         "period" => params["period"],
+        "from" => from,
+        "to" => to,
         "site" => params["site"],
         "path" => path_param(params["path"]),
         "flagged" => switch_param(params["flagged"]),
@@ -84,8 +107,13 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
   """
   @spec to_params(Reports.filter()) :: map()
   def to_params(filter) do
+    {from, to} =
+      if filter.period == "custom", do: Reports.filter_dates(filter), else: {nil, nil}
+
     %{
       "period" => filter.period,
+      "from" => from && Date.to_iso8601(from),
+      "to" => to && Date.to_iso8601(to),
       "site" => filter.site,
       "path" => filter[:path],
       "flagged" => switch_param(filter[:flagged]),

@@ -217,6 +217,27 @@ defmodule PhoenixKitWebAnalytics.RollupReaderTest do
       :ok
     end
 
+    test "a custom monthly chart keeps its first pageview month after pruning" do
+      insert_event(%{
+        event_type: "event",
+        event_name: "signup",
+        inserted_at: ~U[2025-01-03 12:00:00Z]
+      })
+
+      insert_event(%{inserted_at: ~U[2025-03-08 12:00:00Z]})
+      insert_event(%{inserted_at: ~U[2025-05-01 12:00:00Z]})
+
+      filter = Reports.filter(period: "custom", from: ~D[2025-01-01], to: ~D[2025-05-31])
+      raw = Reports.timeseries(filter, :month)
+      assert Enum.map(raw, &{&1.bucket.month, &1.pageviews}) == [{3, 1}, {4, 0}, {5, 1}]
+
+      for day <- [~D[2025-01-03], ~D[2025-03-08]], do: assert(:ok == Retention.rollup_day(day))
+      enable_tracking(%{"web_analytics_rolled_through" => "2025-04-30"})
+      Repo.delete_all(from(e in Event, where: e.inserted_at < ^~U[2025-05-01 00:00:00Z]))
+
+      assert Reports.timeseries(filter, :month) == raw
+    end
+
     test "a visit spanning UTC midnight has identical daily portions before and after rollup" do
       enable_tracking(%{"web_analytics_visitor_rotation" => "never"})
       midnight = DateTime.new!(Date.add(Date.utc_today(), -1), ~T[00:00:00], "Etc/UTC")
