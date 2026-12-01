@@ -153,8 +153,9 @@ defmodule PhoenixKitWebAnalytics.Reports do
     * `:period` — one of `periods/0`'s values; an unknown value falls back to
       the default rather than raising, since it arrives from a query parameter
     * `:from`, `:to` — the first and last day of the `"custom"` period, each a
-      `Date`, a `DateTime`, a `NaiveDateTime` (its date) or an ISO 8601 string
-      (see `custom_range/3`); ignored for every other period
+      `Date`, a `DateTime`, a `NaiveDateTime` or an ISO 8601 string (a date,
+      or a date-time for its date — see `custom_range/3`); ignored for every
+      other period
     * `:site`, `:path` — optional restrictions
     * `:bots` — include automated traffic (default `false`)
     * `:flagged` — include the traffic the settings leave out (the site's
@@ -212,8 +213,9 @@ defmodule PhoenixKitWebAnalytics.Reports do
 
   @doc """
   The first and last day of a `"custom"` period, both included, from what the
-  URL gave — each a `Date`, a `DateTime`, a `NaiveDateTime` (its date) or an
-  ISO 8601 string, or anything else for "not given".
+  URL gave — each a `Date`, a `DateTime`, a `NaiveDateTime` or an ISO 8601
+  string (a date, or a date-time for its date), or anything else for
+  "not given".
 
   The values come from a URL anyone can edit, so every input gives a range
   rather than an error: a missing or unreadable last day is today, a missing
@@ -225,6 +227,9 @@ defmodule PhoenixKitWebAnalytics.Reports do
 
       iex> PhoenixKitWebAnalytics.Reports.custom_range("2026-03-10", "2026-03-01", ~D[2026-04-01])
       {~D[2026-03-01], ~D[2026-03-10]}
+
+      iex> PhoenixKitWebAnalytics.Reports.custom_range("2026-03-01T23:30:00Z", nil, ~D[2026-04-01])
+      {~D[2026-03-01], ~D[2026-04-01]}
 
       iex> PhoenixKitWebAnalytics.Reports.custom_range(nil, "nonsense", ~D[2026-04-01])
       {~D[2026-03-26], ~D[2026-04-01]}
@@ -266,9 +271,14 @@ defmodule PhoenixKitWebAnalytics.Reports do
   defp to_date(%NaiveDateTime{} = datetime), do: NaiveDateTime.to_date(datetime)
 
   defp to_date(value) when is_binary(value) do
-    case Date.from_iso8601(value) do
-      {:ok, date} -> date
-      _error -> nil
+    with {:error, _} <- Date.from_iso8601(value),
+         {:error, _} <- DateTime.from_iso8601(value),
+         {:error, _} <- NaiveDateTime.from_iso8601(value) do
+      nil
+    else
+      {:ok, %Date{} = date} -> date
+      {:ok, %DateTime{} = datetime, _offset} -> DateTime.to_date(datetime)
+      {:ok, %NaiveDateTime{} = datetime} -> NaiveDateTime.to_date(datetime)
     end
   end
 

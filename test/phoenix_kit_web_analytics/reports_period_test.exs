@@ -166,6 +166,14 @@ defmodule PhoenixKitWebAnalytics.ReportsPeriodTest do
       assert Reports.custom_range(nil, "2026-02-10", @today) == {~D[2026-02-04], ~D[2026-02-10]}
     end
 
+    test "an ISO 8601 date-time string stands for its date" do
+      assert Reports.custom_range("2026-03-01T23:30:00Z", "2026-03-10 00:15:00", @today) ==
+               {~D[2026-03-01], ~D[2026-03-10]}
+
+      assert Reports.custom_range("2026-03-01T23:30:00+02:00", nil, @today) ==
+               {~D[2026-03-01], @today}
+    end
+
     test "a DateTime or NaiveDateTime stands for its date" do
       assert Reports.custom_range(~U[2026-03-01 23:30:00Z], ~N[2026-03-10 00:15:00], @today) ==
                {~D[2026-03-01], ~D[2026-03-10]}

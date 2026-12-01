@@ -5,7 +5,7 @@ defmodule PhoenixKitWebAnalytics.Web.Filters do
   Every report page answers the same two questions — *when* and *which site* —
   and keeps both in the URL so a filtered view can be bookmarked, shared, and
   survives a refresh. A third, optional `path` narrows every report to one page
-  (set by clicking a path on the Pages report). This module owns that plumbing so the five pages don't
+  (set by clicking a path on the Pages report). This module owns that plumbing so the six report pages don't
   each reimplement it.
 
   Two switches widen what is counted: `flagged` shows the traffic the
