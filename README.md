@@ -115,7 +115,7 @@ JavaScript in the admin either.
 
 ```elixir
 # mix.exs
-{:phoenix_kit_web_analytics, "~> 0.11"}
+{:phoenix_kit_web_analytics, "~> 0.12"}
 ```
 
 ```bash

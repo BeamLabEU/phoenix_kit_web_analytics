@@ -3,6 +3,43 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.12.0 - 2026-12-06
+
+No migration. **Requires PhoenixKit core 3.11.0 or later** (the floor was
+3.5.0): update both together, `mix deps.update phoenix_kit
+phoenix_kit_web_analytics`.
+
+### Added
+
+- **A 14-day period and a custom date range** on Overview, Sessions, Pages,
+  Acquisition, Technology and Events. A custom range's first and last day
+  are picked in two date fields (core's `date_input`), both included, and
+  kept in the URL (`?period=custom&from=2026-03-01&to=2026-03-10`), so a
+  bookmark shows the same days tomorrow. Its days are UTC days, like every
+  other period's. Choosing "Custom range" starts from the days the page was
+  showing (from "All time", from the last week). A range longer than 92 days
+  is charted by month, from the first month with data. Drill-down links, the
+  Pages path filter and the Visits pager keep the range, and the Overview
+  compares it with the same number of days before it.
+- `Reports.filter/1` takes `from:` / `to:` for the `"custom"` period (a
+  `Date`, `DateTime`, `NaiveDateTime` or ISO 8601 string), and the new
+  `Reports.custom_range/3` and `Reports.filter_dates/1` read and show one.
+  The days come from a URL anyone can edit, so every input gives a range: a
+  missing or unreadable last day is today, a missing first day is six days
+  before the last, a reversed pair is swapped, and both are kept between
+  2000-01-01 and today. `Reports.bucket_for/1` also takes the filter, which
+  is how a custom range is charted by its length.
+
+### Changed
+
+- The monthly chart of "All time" starts at the first month with page views
+  that match the filter, instead of the oldest event or rollup of any kind
+  in the database (traffic on another path or site, or bot traffic, could
+  add years of empty bars).
+- "Show everyone" on the Visits page keeps the page's path, own-traffic and
+  bot switches, not only the period and site.
+- PhoenixKit core requirement raised to `>= 3.11.0 and < 4.0.0`.
+
 ## 0.11.0 - 2026-11-29
 
 **Schema V11 — run `mix phoenix_kit.update`.** Requires PhoenixKit core

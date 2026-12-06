@@ -1,7 +1,7 @@
 defmodule PhoenixKitWebAnalytics.MixProject do
   use Mix.Project
 
-  @version "0.11.0"
+  @version "0.12.0"
   @source_url "https://github.com/BeamLabEU/phoenix_kit_web_analytics"
 
   def project do
@@ -82,9 +82,9 @@ defmodule PhoenixKitWebAnalytics.MixProject do
     [
       # PhoenixKit provides the Module behaviour, Settings API, RepoHelper, the
       # admin shell, and `PhoenixKit.Migrations.Postgres.Helpers` (used by the
-      # migration coordinator). Floor 3.5.0 (the ecosystem-wide minimum),
-      # ceiling open through every core 3.x.
-      pk_dep(:phoenix_kit, ">= 3.5.0 and < 4.0.0"),
+      # migration coordinator). Floor 3.11.0, the core this release is built
+      # and tested against; ceiling open through every core 3.x.
+      pk_dep(:phoenix_kit, ">= 3.11.0 and < 4.0.0"),
 
       # Admin LiveViews.
       {:phoenix_live_view, "~> 1.1"},
