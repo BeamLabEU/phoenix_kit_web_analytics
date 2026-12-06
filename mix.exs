@@ -53,7 +53,10 @@ defmodule PhoenixKitWebAnalytics.MixProject do
         # process — the hex.* archive tasks aren't resolvable via Mix.Task.run
         # inside an alias.
         "cmd mix hex.audit",
-        "quality.ci"
+        "quality.ci",
+        # The docs `mix hex.publish` builds: a broken reference fails here,
+        # not as a warning during the release.
+        "docs --warnings-as-errors"
       ],
       "test.setup": [
         "ecto.create --quiet -r PhoenixKitWebAnalytics.Test.Repo"
@@ -116,7 +119,13 @@ defmodule PhoenixKitWebAnalytics.MixProject do
     [
       main: "readme",
       source_ref: "v#{@version}",
-      extras: ["README.md", "CHANGELOG.md"]
+      extras: ["README.md", "CHANGELOG.md"],
+      # Internal (`@moduledoc false` / `@doc false`), but named in public docs
+      # so a reader of the source can find them: shown as code, not linked.
+      skip_code_autolink_to: [
+        "PhoenixKitWebAnalytics.Ring",
+        "PhoenixKitWebAnalytics.Dimensions.bots_total/1"
+      ]
     ]
   end
 end

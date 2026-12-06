@@ -354,7 +354,7 @@ mix test.setup              # createdb (integration tests auto-exclude without i
 mix format
 mix credo --strict
 mix dialyzer
-mix precommit               # compile --warnings-as-errors + deps.unlock --check-unused + hex.audit + quality.ci
+mix precommit               # compile --warnings-as-errors + deps.unlock --check-unused + hex.audit + quality.ci + docs --warnings-as-errors
 ```
 
 ### Local cross-repo development
