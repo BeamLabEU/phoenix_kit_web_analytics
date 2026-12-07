@@ -108,6 +108,12 @@ defmodule PhoenixKitWebAnalytics do
   @impl PhoenixKit.Module
   def version, do: @version
 
+  # Not marked `@impl`: the callback is newer than the oldest core this module supports, and
+  # a core without the console agent never calls it.
+  @doc "What this module can share with a PhoenixKit Console: `PhoenixKitWebAnalytics.ConsoleItems`."
+  @spec console_items() :: [map()]
+  def console_items, do: PhoenixKitWebAnalytics.ConsoleItems.items()
+
   @impl PhoenixKit.Module
   def permission_metadata do
     %{
