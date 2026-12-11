@@ -24,6 +24,11 @@ defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
     assert answer["overview"]["pageviews"] == 3
     assert [%{"label" => "/", "pageviews" => 2} | _] = answer["top_paths"]
 
+    assert [%{"kind" => "stats", "data" => %{"pairs" => pairs}} | rest] = answer["plain"]
+    assert ["Page views", 3] in pairs
+    assert %{"kind" => "table", "data" => %{"rows" => [["/", 2, 2] | _]}} = Enum.at(rest, 1)
+    assert %{"data" => %{"rows" => [[_, _, _] | _]}} = Enum.at(rest, 4)
+
     assert {:ok, report} = ConsoleReport.decode(answer)
     assert report.period == "today"
     assert report.overview.pageviews == 3

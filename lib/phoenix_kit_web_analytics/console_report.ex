@@ -16,11 +16,15 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
       tracks nothing itself).
 
   The answer carries `"v"`; a console reads the versions it knows and says so otherwise.
+  It also carries `"plain"`, a short labelled summary that a console without this module
+  draws instead (`PhoenixKitConsole.Web.GenericReport`).
   """
   use Phoenix.Component
   use Gettext, backend: PhoenixKitWebAnalytics.Gettext
 
-  import PhoenixKitWebAnalytics.Web.Components, only: [filter_bar: 1]
+  import PhoenixKitWebAnalytics.Web.Components,
+    only: [filter_bar: 1, channel_label: 1, device_label: 1]
+
   import PhoenixKitWebAnalytics.Web.OverviewReport
 
   alias PhoenixKitWebAnalytics.{Config, Reports}
@@ -59,6 +63,14 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
     {from, to} = Reports.filter_dates(filter)
     bucket = Reports.bucket_for(filter)
 
+    filter
+    |> full_answer(now, from, to, bucket)
+    |> with_plain()
+  end
+
+  def answer(_params), do: answer(%{})
+
+  defp full_answer(filter, now, from, to, bucket) do
     %{
       "v" => @version,
       "period" => filter.period,
@@ -83,7 +95,59 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
     }
   end
 
-  def answer(_params), do: answer(%{})
+  # A short, labelled summary for a console without this module, which draws only this
+  # (`PhoenixKitConsole.Web.GenericReport`): the headline numbers, the trend, the top lists.
+  defp with_plain(answer) do
+    o = answer["overview"] || %{}
+
+    plain = [
+      %{
+        "kind" => "stats",
+        "title" => gettext("Overview") <> " · " <> period_text(answer),
+        "data" => %{
+          "pairs" => [
+            [gettext("Visitors"), o["visitors"]],
+            [gettext("Page views"), o["pageviews"]],
+            [gettext("Visits"), o["sessions"]],
+            [gettext("Bounce rate"), rounded(o["bounce_rate"]), "%"],
+            [gettext("Average visit"), rounded(o["avg_session_seconds"]), "s"]
+          ]
+        }
+      },
+      %{
+        "kind" => "series",
+        "title" => gettext("Page views"),
+        "data" => %{"points" => answer["series"]}
+      },
+      plain_table(gettext("Top pages"), gettext("Page"), answer["top_paths"], & &1),
+      plain_table(gettext("Top referrers"), gettext("Referrer"), answer["top_referrers"], & &1),
+      plain_table(gettext("Channels"), gettext("Channel"), answer["channels"], &channel_label/1),
+      plain_table(gettext("Devices"), gettext("Device"), answer["devices"], &device_label/1)
+    ]
+
+    Map.put(answer, "plain", plain)
+  end
+
+  defp plain_table(title, label, rows, label_fun) do
+    %{
+      "kind" => "table",
+      "title" => title,
+      "data" => %{
+        "columns" => [label, gettext("Visitors"), gettext("Page views")],
+        "rows" =>
+          for(
+            r <- rows || [],
+            do: [label_fun.(r["label"]), r["visitors"] || 0, r["pageviews"] || 0]
+          )
+      }
+    }
+  end
+
+  defp period_text(%{"from" => from, "to" => to}) when from == to, do: from || ""
+  defp period_text(%{"from" => from, "to" => to}), do: "#{from} – #{to}"
+
+  defp rounded(n) when is_float(n), do: Float.round(n, 1)
+  defp rounded(n), do: n
 
   defp period(p) when is_binary(p) do
     if Enum.any?(Reports.periods(), fn {value, _} -> value == p end), do: p
