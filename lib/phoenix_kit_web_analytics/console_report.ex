@@ -27,6 +27,8 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
 
   @version 1
   @top 8
+  # More than a year of days, or a month of hours: what the Overview's chart ever shows.
+  @max_points 800
 
   @doc "The renderer name the report item declares."
   def renderer, do: "web_analytics.overview"
@@ -41,12 +43,15 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
   def answer(params) when is_map(params) do
     now = DateTime.utc_now()
 
+    period = period(params["period"])
+    custom? = period == "custom"
+
     filter =
       Reports.filter(
         now: now,
-        period: period(params["period"]),
-        from: date_param(params["from"]),
-        to: date_param(params["to"]),
+        period: period,
+        from: if(custom?, do: date_param(params["from"])),
+        to: if(custom?, do: date_param(params["to"])),
         flagged: params["flagged"] in [true, "1", "true"],
         bots: params["bots"] in [true, "1", "true"]
       )
@@ -173,14 +178,16 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
        devices: decode_rows(a["devices"]),
        interactions: decode_rows(a["interactions"]),
        exit_pages: decode_rows(a["exit_pages"]),
-       automated: %{
-         visits: int(get_in(a, ["automated", "visits"])) || 0,
-         pageviews: int(get_in(a, ["automated", "pageviews"])) || 0
-       }
+       automated: decode_automated(a["automated"])
      }}
   end
 
   def decode(_answer), do: {:error, :version}
+
+  defp decode_automated(%{} = a),
+    do: %{visits: int(a["visits"]) || 0, pageviews: int(a["pageviews"]) || 0}
+
+  defp decode_automated(_), do: %{visits: 0, pageviews: 0}
 
   defp bucket("hour"), do: :hour
   defp bucket("month"), do: :month
@@ -209,7 +216,10 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
   defp atomize(_), do: nil
 
   defp decode_series(points) when is_list(points) do
-    for [at, value] <- points, is_binary(at), dt = datetime(at), dt != nil do
+    for [at, value] <- Enum.take(points, -@max_points),
+        is_binary(at),
+        dt = datetime(at),
+        dt != nil do
       %{bucket: dt, pageviews: if(is_number(value), do: value, else: 0)}
     end
   end
@@ -232,16 +242,20 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
   defp decode_rows(rows) when is_list(rows) do
     for %{} = row <- Enum.take(rows, 50) do
       %{
-        label: to_string(row["label"] || ""),
+        label: label(row["label"]),
         pageviews: if(is_number(row["pageviews"]), do: row["pageviews"], else: 0),
         visitors: if(is_number(row["visitors"]), do: row["visitors"], else: 0),
-        name: row["name"],
-        target: row["target"]
+        name: if(is_binary(row["name"]), do: row["name"]),
+        target: if(is_binary(row["target"]), do: row["target"])
       }
     end
   end
 
   defp decode_rows(_), do: []
+
+  defp label(value) when is_binary(value), do: String.slice(value, 0, 300)
+  defp label(value) when is_number(value) or is_boolean(value), do: to_string(value)
+  defp label(_value), do: ""
 
   @doc """
   The report on a console: the Overview's period picker (its form sends `"filter"`) over

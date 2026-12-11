@@ -63,6 +63,19 @@ defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
     assert report.series == []
     assert [%{label: "5", pageviews: 0}] = report.top_paths
     assert report.overview.pageviews == nil
+
+    for bad <- [
+          %{"v" => 1, "automated" => true},
+          %{"v" => 1, "automated" => [1]},
+          %{"v" => 1, "top_paths" => [%{"label" => %{"a" => 1}}, %{"label" => ["x"]}]},
+          %{"v" => 1, "overview" => "x", "previous" => [], "series" => %{}}
+        ] do
+      assert {:ok, _} = ConsoleReport.decode(bad)
+    end
+
+    many = for d <- 1..2_000, do: ["2026-01-01", d]
+    {:ok, report} = ConsoleReport.decode(%{"v" => 1, "series" => many})
+    assert length(report.series) == 800
   end
 
   test "the console draws it with this module's renderer" do
