@@ -10,14 +10,17 @@ defmodule PhoenixKitWebAnalytics.ConsoleItemsTest do
 
   test "every item is business data, keyed under the module and declared validly" do
     items = PhoenixKitWebAnalytics.console_items()
-    assert length(items) == 7
+    reports? = function_exported?(PhoenixKit.ConsoleAgent.Items, :answer, 3)
+    assert length(items) == if(reports?, do: 8, else: 7)
     assert Enum.all?(items, &String.starts_with?(&1.key, "web_analytics."))
     assert Enum.all?(items, &(&1.sensitivity == :business))
     refute Enum.any?(items, &Map.get(&1, :personal_data))
 
     if Code.ensure_loaded?(PhoenixKit.ConsoleAgent.Items) do
-      normalized = Enum.flat_map(items, &PhoenixKit.ConsoleAgent.Items.normalize(&1, "web_analytics"))
-      assert length(normalized) == 7
+      normalized =
+        Enum.flat_map(items, &PhoenixKit.ConsoleAgent.Items.normalize(&1, "web_analytics"))
+
+      assert length(normalized) == length(items)
     end
   end
 

@@ -1,0 +1,73 @@
+defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
+  @moduledoc """
+  The Overview as a console report: answered on the site as plain JSON for the console's
+  period, read back on the console into the Overview's shapes, and drawn there without
+  links into the site's own pages.
+  """
+  use PhoenixKitWebAnalytics.DataCase, async: false
+
+  import Phoenix.LiveViewTest
+
+  alias PhoenixKitWebAnalytics.ConsoleReport
+
+  defp over_the_wire(answer), do: answer |> Jason.encode!() |> Jason.decode!()
+
+  test "today's traffic, answered as JSON and read back" do
+    session = Ecto.UUID.generate()
+    insert_event(%{visitor_id: "alice", session_id: session, path: "/"})
+    insert_event(%{visitor_id: "alice", session_id: session, path: "/pricing"})
+    insert_event(%{visitor_id: "bob", path: "/"})
+
+    answer = over_the_wire(ConsoleReport.answer(%{"period" => "today"}))
+    assert answer["v"] == 1
+    assert answer["period"] == "today"
+    assert answer["overview"]["pageviews"] == 3
+    assert [%{"label" => "/", "pageviews" => 2} | _] = answer["top_paths"]
+
+    assert {:ok, report} = ConsoleReport.decode(answer)
+    assert report.period == "today"
+    assert report.overview.pageviews == 3
+    assert report.bucket in [:hour, :day]
+    assert [%{label: "/", pageviews: 2} | _] = report.top_paths
+
+    html = render_component(&ConsoleReport.report/1, report: report, loading: false)
+    assert html =~ "web-analytics-console-report"
+    assert html =~ "/pricing"
+    refute html =~ ~s(href="/)
+  end
+
+  test "untrusted params are read safely" do
+    for params <- [
+          %{"period" => "'; drop table x"},
+          %{"period" => "custom", "from" => "not a date", "to" => 5},
+          %{"bots" => "1", "flagged" => true},
+          "not a map"
+        ] do
+      answer = over_the_wire(ConsoleReport.answer(params))
+      assert {:ok, _} = ConsoleReport.decode(answer)
+    end
+  end
+
+  test "an answer of another version, or garbage inside one, doesn't break the console" do
+    assert {:error, :version} = ConsoleReport.decode(%{"v" => 2})
+    assert {:error, :version} = ConsoleReport.decode(%{})
+
+    assert {:ok, report} =
+             ConsoleReport.decode(%{
+               "v" => 1,
+               "series" => [["nope", 1], [1, 2], "x"],
+               "top_paths" => [%{"label" => 5, "pageviews" => "many"}, "x"],
+               "overview" => %{"pageviews" => "lots"}
+             })
+
+    assert report.series == []
+    assert [%{label: "5", pageviews: 0}] = report.top_paths
+    assert report.overview.pageviews == nil
+  end
+
+  test "the console draws it with this module's renderer" do
+    assert PhoenixKitWebAnalytics.console_renderers() == %{
+             "web_analytics.overview" => ConsoleReport
+           }
+  end
+end

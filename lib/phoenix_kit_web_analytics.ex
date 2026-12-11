@@ -114,6 +114,17 @@ defmodule PhoenixKitWebAnalytics do
   @spec console_items() :: [map()]
   def console_items, do: PhoenixKitWebAnalytics.ConsoleItems.items()
 
+  @doc """
+  The reports this module can draw on a PhoenixKit Console, by renderer name: a console
+  with this module installed draws a linked site's Web Analytics report with the Overview's
+  own components (`PhoenixKitWebAnalytics.ConsoleReport`).
+  """
+  @spec console_renderers() :: %{String.t() => module()}
+  def console_renderers,
+    do: %{
+      PhoenixKitWebAnalytics.ConsoleReport.renderer() => PhoenixKitWebAnalytics.ConsoleReport
+    }
+
   @impl PhoenixKit.Module
   def permission_metadata do
     %{

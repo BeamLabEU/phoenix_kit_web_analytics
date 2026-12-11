@@ -1001,6 +1001,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   """
   attr :automated, :map, required: true
   attr :bots, :boolean, default: false
+  attr :link, :boolean, default: true, doc: "link to the Bots page (false on a console)"
 
   def automated_note(assigns) do
     ~H"""
@@ -1019,7 +1020,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
             "%{count} visits judged automated are left out of these numbers.",
             @automated.visits
           )}
-      <.link navigate={PhoenixKitWebAnalytics.Paths.bots()} class="link link-primary">
+      <.link :if={@link} navigate={PhoenixKitWebAnalytics.Paths.bots()} class="link link-primary">
         {gettext("By rule and by bot")}
       </.link>
     </p>

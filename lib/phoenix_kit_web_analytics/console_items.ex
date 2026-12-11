@@ -20,7 +20,35 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
 
   @doc "The items, for `PhoenixKitWebAnalytics.console_items/0`."
   @spec items() :: [map()]
-  def items do
+  def items, do: report_item() ++ figures()
+
+  # The browsable overview (`PhoenixKitWebAnalytics.ConsoleReport`), declared only to a core
+  # that knows `:report` items: an older one would log it as invalid at every check-in.
+  defp report_item do
+    if report_kind?() do
+      [
+        %{
+          key: "web_analytics.reports",
+          kind: :report,
+          title: "Reports",
+          description:
+            "The Web Analytics overview, browsable from the console for any period while someone looks at it: the same numbers as on this site",
+          sensitivity: :business,
+          query: {PhoenixKitWebAnalytics.ConsoleReport, :answer},
+          renderer: PhoenixKitWebAnalytics.ConsoleReport.renderer()
+        }
+      ]
+    else
+      []
+    end
+  end
+
+  defp report_kind? do
+    items = PhoenixKit.ConsoleAgent.Items
+    Code.ensure_loaded?(items) and function_exported?(items, :answer, 3)
+  end
+
+  defp figures do
     [
       %{
         key: "web_analytics.visitors_now",
