@@ -31,6 +31,15 @@ defmodule PhoenixKitWebAnalytics.TrafficChartTest do
     assert html =~ "0 page views"
   end
 
+  test "steps are whole numbers, and odd values don't break it" do
+    # 9 / 4 = 2.25 → steps of 5 (not 2.5): 0, 5, 10.
+    html = render_chart([9])
+    assert html =~ ~r/>\s*5\s*</
+    refute html =~ "2.5"
+    html = render_chart([-3, 1.5, nil, 4])
+    assert html =~ "web-analytics-trend"
+  end
+
   test "a small or flat series still gets a scale" do
     assert render_chart([1, 1, 1]) =~ ~r/>\s*1\s*</
     assert render_chart([0, 0]) =~ "No traffic in this period yet."

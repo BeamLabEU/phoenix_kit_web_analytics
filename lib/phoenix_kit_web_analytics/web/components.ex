@@ -454,7 +454,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   defp assign_y_axis(assigns) do
     max =
       assigns.data
-      |> Enum.map(&(&1.value || 0))
+      |> Enum.map(&max(&1.value || 0, 0))
       |> Enum.max(fn -> 0 end)
 
     step = nice_step(max / 4)
@@ -469,13 +469,15 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
 
   defp nice_step(raw) when raw <= 1, do: 1
 
+  # Counts are whole numbers, so is every step: 2.5 only from 25 up.
   defp nice_step(raw) do
     magnitude = :math.pow(10, floor(:math.log10(raw)))
 
     [1, 2, 2.5, 5, 10]
     |> Enum.map(&(&1 * magnitude))
+    |> Enum.filter(&(&1 == trunc(&1)))
     |> Enum.find(&(&1 >= raw))
-    |> then(&if(&1 == trunc(&1), do: trunc(&1), else: &1))
+    |> trunc()
   end
 
   defp bar_percent(value, top) when is_number(value) and value > 0 and top > 0,
@@ -483,8 +485,13 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
 
   defp bar_percent(_value, _top), do: 0
 
-  defp metric_label(:visitors, n), do: ngettext("visitor", "visitors", n)
-  defp metric_label(_metric, n), do: ngettext("page view", "page views", n)
+  defp metric_label(:visitors, n), do: ngettext("visitor", "visitors", plural_count(n))
+  defp metric_label(_metric, n), do: ngettext("page view", "page views", plural_count(n))
+
+  # Gettext's plural needs a whole number of at least 0.
+  defp plural_count(n) when is_integer(n), do: max(n, 0)
+  defp plural_count(n) when is_float(n), do: max(round(n), 0)
+  defp plural_count(_), do: 0
 
   @doc """
   A ranked list: a label and one or two counts per row, with each row's
