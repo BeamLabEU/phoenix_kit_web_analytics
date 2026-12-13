@@ -83,6 +83,28 @@ defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
     assert length(report.series) == 800
   end
 
+  test "a short answer (no overview, no engagement) still draws" do
+    assert {:ok, report} = ConsoleReport.decode(%{"v" => 1, "series" => []})
+    assert report.overview.visitors == nil
+    html = render_component(&ConsoleReport.report/1, report: report, loading: false)
+    assert html =~ "web-analytics-console-report"
+  end
+
+  test "a custom period is capped: two years at most, from 2000 on" do
+    wide =
+      ConsoleReport.answer(%{"period" => "custom", "from" => "0001-01-01", "to" => "9999-12-31"})
+
+    ok =
+      ConsoleReport.answer(%{"period" => "custom", "from" => "2026-01-01", "to" => "2026-03-01"})
+
+    backwards =
+      ConsoleReport.answer(%{"period" => "custom", "from" => "2026-03-01", "to" => "2026-01-01"})
+
+    assert ok["from"] == "2026-01-01"
+    refute wide["from"] == "0001-01-01"
+    refute backwards["from"] == "2026-03-01"
+  end
+
   test "the console draws it with this module's renderer" do
     assert PhoenixKitWebAnalytics.console_renderers() == %{
              "web_analytics.overview" => ConsoleReport

@@ -6,19 +6,20 @@ defmodule PhoenixKitWebAnalytics.ConsoleItemsTest do
   """
   use PhoenixKitWebAnalytics.DataCase, async: false
 
+  alias PhoenixKit.ConsoleAgent.Items, as: AgentItems
   alias PhoenixKitWebAnalytics.ConsoleItems
 
   test "every item is business data, keyed under the module and declared validly" do
     items = PhoenixKitWebAnalytics.console_items()
-    reports? = function_exported?(PhoenixKit.ConsoleAgent.Items, :answer, 3)
+    reports? = function_exported?(AgentItems, :answer, 3)
     assert length(items) == if(reports?, do: 8, else: 7)
     assert Enum.all?(items, &String.starts_with?(&1.key, "web_analytics."))
     assert Enum.all?(items, &(&1.sensitivity == :business))
     refute Enum.any?(items, &Map.get(&1, :personal_data))
 
-    if Code.ensure_loaded?(PhoenixKit.ConsoleAgent.Items) do
+    if Code.ensure_loaded?(AgentItems) do
       normalized =
-        Enum.flat_map(items, &PhoenixKit.ConsoleAgent.Items.normalize(&1, "web_analytics"))
+        Enum.flat_map(items, &AgentItems.normalize(&1, "web_analytics"))
 
       assert length(normalized) == length(items)
     end
@@ -50,14 +51,14 @@ defmodule PhoenixKitWebAnalytics.ConsoleItemsTest do
     assert is_list(rows)
   end
 
-  if Code.ensure_loaded?(PhoenixKit.ConsoleAgent.Items) do
+  if Code.ensure_loaded?(AgentItems) do
     test "core encodes every collector's value without an error" do
       insert_event(%{visitor_id: "alice", path: "/"})
 
       encoded =
         PhoenixKitWebAnalytics.console_items()
-        |> Enum.flat_map(&PhoenixKit.ConsoleAgent.Items.normalize(&1, "web_analytics"))
-        |> PhoenixKit.ConsoleAgent.Items.collect_all()
+        |> Enum.flat_map(&AgentItems.normalize(&1, "web_analytics"))
+        |> AgentItems.collect_all()
         |> Map.new()
 
       for {key, item} <- encoded do

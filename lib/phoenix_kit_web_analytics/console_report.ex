@@ -48,14 +48,14 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
     now = DateTime.utc_now()
 
     period = period(params["period"])
-    custom? = period == "custom"
+    {from, to} = if period == "custom", do: custom_range(params), else: {nil, nil}
 
     filter =
       Reports.filter(
         now: now,
         period: period,
-        from: if(custom?, do: date_param(params["from"])),
-        to: if(custom?, do: date_param(params["to"])),
+        from: from,
+        to: to,
         flagged: params["flagged"] in [true, "1", "true"],
         bots: params["bots"] in [true, "1", "true"]
       )
@@ -155,6 +155,24 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
 
   defp period(_), do: nil
 
+  # A console asks; the site decides how much work that is. A custom period spans at most
+  # two years, from 2000 on; anything else falls back to the period's default.
+  @max_custom_days 731
+
+  defp custom_range(params) do
+    with from when is_binary(from) <- date_param(params["from"]),
+         to when is_binary(to) <- date_param(params["to"]),
+         {:ok, f} <- Date.from_iso8601(from),
+         {:ok, t} <- Date.from_iso8601(to),
+         true <- Date.compare(f, ~D[2000-01-01]) != :lt,
+         diff = Date.diff(t, f),
+         true <- diff >= 0 and diff <= @max_custom_days do
+      {from, to}
+    else
+      _ -> {nil, nil}
+    end
+  end
+
   defp date_param(value) when is_binary(value) do
     case Date.from_iso8601(value) do
       {:ok, _} -> value
@@ -232,9 +250,9 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
        bots: a["bots"] == true,
        flagged: a["flagged"] == true,
        session_timeout: int(a["session_timeout"]) || 30,
-       overview: atomize(a["overview"]) || %{},
+       overview: atomize(a["overview"]) || atomize(%{}),
        previous: atomize(a["previous"]),
-       engagement: atomize(a["engagement"]) || %{},
+       engagement: atomize(a["engagement"]) || atomize(%{}),
        series: decode_series(a["series"]),
        top_paths: decode_rows(a["top_paths"]),
        top_referrers: decode_rows(a["top_referrers"]),
@@ -270,11 +288,13 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
   defp int(n) when is_float(n), do: round(n)
   defp int(_), do: nil
 
+  # Every key, nil when missing: the report reads them all, and a short answer must not
+  # crash the page.
   defp atomize(%{} = map) do
-    for key <- @number_keys, Map.has_key?(map, Atom.to_string(key)), into: %{} do
+    Map.new(@number_keys, fn key ->
       value = map[Atom.to_string(key)]
       {key, if(is_number(value), do: value)}
-    end
+    end)
   end
 
   defp atomize(_), do: nil
