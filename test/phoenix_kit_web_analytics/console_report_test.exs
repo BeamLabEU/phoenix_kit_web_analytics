@@ -102,7 +102,11 @@ defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
 
     assert ok["from"] == "2026-01-01"
     refute wide["from"] == "0001-01-01"
-    refute backwards["from"] == "2026-03-01"
+    # A reversed pair is swapped, as the Overview's own URL does — not dropped to a week.
+    assert {backwards["from"], backwards["to"]} == {"2026-01-01", "2026-03-01"}
+
+    # The cap is on the range as clamped: 2000-01-01 to today is far more than two years.
+    assert Date.diff(Date.from_iso8601!(wide["to"]), Date.from_iso8601!(wide["from"])) <= 731
   end
 
   test "the console draws it with this module's renderer" do

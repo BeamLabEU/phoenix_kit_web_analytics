@@ -153,7 +153,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
 
   @doc false
   def top_referrers_7d,
-    do: ranked(&Reports.top_referrers/2, "Referrer", "(direct)")
+    do: ranked(&Reports.top_referrers/2, "Referrer")
 
   defp daily(metric) do
     points =
@@ -164,10 +164,11 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
     %{points: points, window: "30d"}
   end
 
-  defp ranked(fun, label, default_label \\ nil) do
+  # `top_referrers/2` leaves direct traffic out, so no row lacks a label.
+  defp ranked(fun, label) do
     rows =
       Reports.filter(period: "7d")
-      |> fun.(limit: @top, default_label: default_label)
+      |> fun.(limit: @top)
       |> Enum.map(&[to_string(&1.label || "—"), &1.pageviews, &1.visitors])
 
     %{columns: [label, "Views", "Visitors"], rows: rows}

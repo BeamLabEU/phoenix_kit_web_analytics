@@ -16,11 +16,14 @@ defmodule PhoenixKitWebAnalytics.ConsoleItemsTest do
     assert Enum.all?(items, &String.starts_with?(&1.key, "web_analytics."))
     assert Enum.all?(items, &(&1.sensitivity == :business))
     refute Enum.any?(items, &Map.get(&1, :personal_data))
+  end
 
-    if Code.ensure_loaded?(AgentItems) do
-      normalized =
-        Enum.flat_map(items, &AgentItems.normalize(&1, "web_analytics"))
-
+  # Decided at compile time, like the encoding test below: a runtime `if` still compiles
+  # the call, which warns of an undefined module against a core without the console agent.
+  if Code.ensure_loaded?(AgentItems) do
+    test "core's own normalizer accepts every item" do
+      items = PhoenixKitWebAnalytics.console_items()
+      normalized = Enum.flat_map(items, &AgentItems.normalize(&1, "web_analytics"))
       assert length(normalized) == length(items)
     end
   end

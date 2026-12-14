@@ -342,11 +342,16 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   end
 
   @doc """
-  The trend chart — core's server-rendered SVG `bar_chart`, one bar per
-  bucket, with dates in a row beneath it that uses the chart's own slot
-  widths, so every date sits under its bar. Only every few buckets are
-  labelled (at most about seven), which keeps a month of days readable on a
-  phone. Hovering a bar shows its exact date and count.
+  The trend chart: server-rendered HTML bars, one column per bucket, over a
+  vertical scale in round steps (`0, 5, 10, 15`) with gridlines, and dates in
+  a row beneath it that uses the same slot widths, so every date sits under
+  its bar. Only every few buckets are labelled (at most about seven), which
+  keeps a month of days readable on a phone. Hovering anywhere over a
+  column, an empty day included, shows its exact date and count at once (a
+  CSS hover, no JavaScript).
+
+  Not core's `bar_chart`: its per-bar SVG `<title>` shows only after the
+  browser's tooltip delay and only over a bar, never over an empty day.
   """
   attr :id, :string, default: "web-analytics-trend"
   attr :series, :list, required: true

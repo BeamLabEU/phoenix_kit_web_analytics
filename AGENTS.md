@@ -125,6 +125,19 @@ can't, stays optional, and never writes a cookie or storage.
   visitors, groups by network / subnet / address / device / User-Agent.
   The page is links only (the whole filter is in the URL).
 - `web/{components,filters,user_names}.ex` — shared UI.
+- `web/overview_report.ex` — the Overview's tiles, trend chart and cards,
+  drawn from its numbers alone: `DashboardLive` passes its `filter` (the
+  cards link into the report pages), a console passes none (no links).
+- `console_items.ex` + `console_report.ex` — what a PhoenixKit Console may
+  read (`console_items/0`, `console_renderers/0`; not `@impl`, older cores
+  never call them): totals, paths and referring sites only, each item off
+  until the site admin switches it on in core's Settings → Console. The
+  Overview as a `:report` item: `answer/1` runs on the site with the
+  console's untrusted params (a known period, a custom range read by
+  `Reports.custom_range/3` and capped at two years, two switches) and
+  answers plain JSON plus a `"plain"` summary for a console without this
+  module; `decode/1` + `report/1` run on the console and must never crash
+  on a short or odd answer. A change to the answer's shape bumps its `"v"`.
 - `admin.ex` — every operator mutation (settings, tracking switch, retention
   run, salt rotation), each logged to `PhoenixKit.Activity`.
 - `retention.ex` — the hourly pass, one at a time across nodes (a session
@@ -270,8 +283,11 @@ can't, stays optional, and never writes a cookie or storage.
   and degrade. A broken analytics read costs a missing row, never a failed page.
 - **`enabled?/0` must answer `false` when it can't tell.** Boot ordering and a
   stopped test sandbox both hit this.
-- **Charts are core's SVG components** (`bar_chart` etc.). Do not add a
-  charting library, here or to the host.
+- **Charts are server-rendered**: core's SVG components (`bar_chart` etc.),
+  or plain HTML/CSS where they can't do the job (the Overview's
+  `traffic_chart` draws its own bars so a day's figure shows at once on
+  hover, empty days included). Do not add a charting library, here or to
+  the host.
 - **Client JavaScript ships through `js_sources/0`**, never an inline
   `<script>` (the legacy `<.beacon />` component is the one exception, kept
   for hosts already using it).

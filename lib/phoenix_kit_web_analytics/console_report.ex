@@ -155,32 +155,17 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
 
   defp period(_), do: nil
 
-  # A console asks; the site decides how much work that is. A custom period spans at most
-  # two years, from 2000 on; anything else falls back to the period's default.
+  # A console asks; the site decides how much work that is. The dates are read as the
+  # Overview's URL reads them (`Reports.custom_range/3`: kept between 2000-01-01 and today,
+  # a reversed pair swapped, a missing one defaulted), and the result spans at most two
+  # years; a longer one falls back to the period's default (the last week).
   @max_custom_days 731
 
   defp custom_range(params) do
-    with from when is_binary(from) <- date_param(params["from"]),
-         to when is_binary(to) <- date_param(params["to"]),
-         {:ok, f} <- Date.from_iso8601(from),
-         {:ok, t} <- Date.from_iso8601(to),
-         true <- Date.compare(f, ~D[2000-01-01]) != :lt,
-         diff = Date.diff(t, f),
-         true <- diff >= 0 and diff <= @max_custom_days do
-      {from, to}
-    else
-      _ -> {nil, nil}
-    end
-  end
+    {first, last} = Reports.custom_range(params["from"], params["to"])
 
-  defp date_param(value) when is_binary(value) do
-    case Date.from_iso8601(value) do
-      {:ok, _} -> value
-      _ -> nil
-    end
+    if Date.diff(last, first) <= @max_custom_days, do: {first, last}, else: {nil, nil}
   end
-
-  defp date_param(_), do: nil
 
   defp iso(nil), do: nil
   defp iso(%Date{} = d), do: Date.to_iso8601(d)
