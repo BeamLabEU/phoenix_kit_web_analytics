@@ -16,7 +16,6 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   use Phoenix.Component
   use Gettext, backend: PhoenixKitWebAnalytics.Gettext
 
-  import PhoenixKitWeb.Components.Core.Chart, only: [bar_chart: 1]
   import PhoenixKitWeb.Components.Core.DateInput, only: [date_input: 1]
   import PhoenixKitWeb.Components.Core.EmptyState
   import PhoenixKitWeb.Components.Core.Icon
@@ -379,6 +378,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         end)
       )
       |> assign(:slot, if(n > 0, do: 100 / n, else: 100))
+      |> assign_y_axis()
 
     ~H"""
     <.empty_state
@@ -388,18 +388,56 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
       class="py-10 px-6"
     />
 
-    <div :if={@series != [] and Enum.any?(@data, &(&1.value not in [0, nil]))}>
-      <div class="h-40">
-        <.bar_chart
-          id={@id}
-          data={@data}
-          height={160}
-          class="text-primary"
-          aria_label={gettext("Page views over time")}
-          value_format={&format_number/1}
-        />
+    <div
+      :if={@series != [] and Enum.any?(@data, &(&1.value not in [0, nil]))}
+      id={@id}
+      role="img"
+      aria-label={gettext("Page views over time")}
+    >
+      <div class="flex gap-2">
+        <%!-- The vertical axis: round figures from 0 to the top of the scale. --%>
+        <div class="relative h-40 w-10 shrink-0 text-[11px] text-base-content/50 tabular-nums">
+          <span
+            :for={tick <- @y_ticks}
+            class="absolute right-0 -translate-y-1/2 leading-none"
+            style={"top: #{100 - tick.percent}%"}
+          >
+            {format_number(tick.value)}
+          </span>
+        </div>
+        <div class="relative h-40 min-w-0 flex-1">
+          <div
+            :for={tick <- @y_ticks}
+            class={[
+              "absolute inset-x-0 border-t",
+              if(tick.value == 0, do: "border-base-300", else: "border-dashed border-base-200")
+            ]}
+            style={"top: #{100 - tick.percent}%"}
+          >
+          </div>
+          <%!-- One column per bucket, the whole height, so hovering anywhere above a day
+               (even an empty one) shows its figure at once. --%>
+          <div class="absolute inset-0 flex items-end">
+            <div
+              :for={point <- @data}
+              class="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px hover:bg-base-200/60"
+            >
+              <div
+                class="relative w-full max-w-12 rounded-t bg-primary/70 transition-colors group-hover:bg-primary"
+                style={"height: #{bar_percent(point.value, @y_top)}%"}
+              >
+                <div class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral px-2 py-1 text-xs text-neutral-content shadow group-hover:block">
+                  <div class="text-neutral-content/70">{point.label}</div>
+                  <div class="font-semibold tabular-nums">
+                    {format_number(point.value || 0)} {metric_label(@metric, point.value || 0)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="mt-1 flex text-[11px] text-base-content/50 tabular-nums">
+      <div class="mt-1 flex pl-12 text-[11px] text-base-content/50 tabular-nums">
         <span
           :for={tick <- @ticks}
           class="overflow-visible whitespace-nowrap text-center"
@@ -411,6 +449,49 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
     </div>
     """
   end
+
+  # A round top for the scale and four steps up to it (0, 5, 10, 15, 20 …).
+  defp assign_y_axis(assigns) do
+    max =
+      assigns.data
+      |> Enum.map(&max(&1.value || 0, 0))
+      |> Enum.max(fn -> 0 end)
+
+    step = nice_step(max / 4)
+    top = max(step * ceil(max / step), step)
+
+    ticks =
+      for i <- 0..round(top / step),
+          do: %{value: i * step, percent: i * step / top * 100}
+
+    assigns |> assign(:y_top, top) |> assign(:y_ticks, ticks)
+  end
+
+  defp nice_step(raw) when raw <= 1, do: 1
+
+  # Counts are whole numbers, so is every step: 2.5 only from 25 up.
+  defp nice_step(raw) do
+    magnitude = :math.pow(10, floor(:math.log10(raw)))
+
+    [1, 2, 2.5, 5, 10]
+    |> Enum.map(&(&1 * magnitude))
+    |> Enum.filter(&(&1 == trunc(&1)))
+    |> Enum.find(&(&1 >= raw))
+    |> trunc()
+  end
+
+  defp bar_percent(value, top) when is_number(value) and value > 0 and top > 0,
+    do: Float.round(value / top * 100, 2)
+
+  defp bar_percent(_value, _top), do: 0
+
+  defp metric_label(:visitors, n), do: ngettext("visitor", "visitors", plural_count(n))
+  defp metric_label(_metric, n), do: ngettext("page view", "page views", plural_count(n))
+
+  # Gettext's plural needs a whole number of at least 0.
+  defp plural_count(n) when is_integer(n), do: max(n, 0)
+  defp plural_count(n) when is_float(n), do: max(round(n), 0)
+  defp plural_count(_), do: 0
 
   @doc """
   A ranked list: a label and one or two counts per row, with each row's
@@ -477,14 +558,18 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
 
       <div :if={@rows != []} class="divide-y divide-base-200 pb-1">
         <div :for={row <- @rows} class="relative flex items-center gap-2 px-4 py-2 text-sm">
-          <div
-            class="absolute inset-y-0 left-0 bg-primary/10"
-            style={"width: #{share(row, @max)}%"}
-            aria-hidden="true"
-          >
-          </div>
           <% label = row_label(row.label, @labels) %>
-          <span class="relative min-w-0 flex-1 truncate" title={label}>{label}</span>
+          <%!-- The row's share as a rounded bar behind its label only, so it never runs
+               under the numbers. --%>
+          <div class="relative min-w-0 flex-1 py-0.5">
+            <div
+              class="absolute inset-y-0 -left-2 rounded-md bg-primary/10"
+              style={"width: calc(#{share(row, @max)}% + 0.5rem)"}
+              aria-hidden="true"
+            >
+            </div>
+            <span class="relative block truncate" title={label}>{label}</span>
+          </div>
           <span
             :if={@show_visitors}
             class="relative w-16 shrink-0 text-right tabular-nums text-base-content/60"
@@ -1001,6 +1086,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   """
   attr :automated, :map, required: true
   attr :bots, :boolean, default: false
+  attr :link, :boolean, default: true, doc: "link to the Bots page (false on a console)"
 
   def automated_note(assigns) do
     ~H"""
@@ -1019,7 +1105,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
             "%{count} visits judged automated are left out of these numbers.",
             @automated.visits
           )}
-      <.link navigate={PhoenixKitWebAnalytics.Paths.bots()} class="link link-primary">
+      <.link :if={@link} navigate={PhoenixKitWebAnalytics.Paths.bots()} class="link link-primary">
         {gettext("By rule and by bot")}
       </.link>
     </p>
