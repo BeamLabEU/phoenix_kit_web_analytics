@@ -187,8 +187,8 @@ can't, stays optional, and never writes a cookie or storage.
   note beside it is deleted by the plug when the signal stops.
 - **A view counted without a visitor carries nothing that singles one out**
   (`Collector.anonymous/1`): no user, roles, headers, session anchor or
-  click identifier, country only, `metadata["anon"]`, no `"lv"` (so it is
-  never judged no-JS), no profile, no new-visitor alert. A new identifying
+  click identifier, country only, `metadata["anon"]`, no `"lv"` / `"js"`
+  (so it is never judged no-JS), no profile, no new-visitor alert. A new identifying
   hit key must be dropped there.
 - **`track_event/2` / `track_pageview/1` take `conn:`** and then follow the
   visitor's answer; without it (and without `:consent`) the hit is the

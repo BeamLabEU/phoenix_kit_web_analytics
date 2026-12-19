@@ -383,11 +383,12 @@ defmodule PhoenixKitWebAnalytics.Collector do
 
   defp campaign_only(_params), do: %{}
 
-  # Without `"lv"`: the view is its own visitor, so the live connection that
-  # follows the page can never be matched to it, and the no-JavaScript
-  # judgement (`BotSignals`) would call every such view a bot's.
+  # Without `"lv"` / `"js"`: the view is its own visitor, so the live
+  # connection or client-script report that follows the page can never be
+  # matched to it, and the no-JavaScript judgement (`BotSignals`) would call
+  # every such view a bot's.
   defp anonymous_metadata(metadata) when is_map(metadata),
-    do: metadata |> Map.delete("lv") |> Map.put("anon", true)
+    do: metadata |> Map.drop(["lv", "js"]) |> Map.put("anon", true)
 
   defp anonymous_metadata(_metadata), do: %{"anon" => true}
 

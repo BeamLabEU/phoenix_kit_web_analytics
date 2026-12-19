@@ -234,6 +234,53 @@ defmodule PhoenixKitWebAnalytics.PlugIntegrationTest do
       assert marks["/plain"] == %{}
     end
 
+    test "client_script: true marks its page views while the script's reports are accepted" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+
+      "/with-script"
+      |> request()
+      |> TrackingPlug.call(TrackingPlug.init(client_script: true))
+      |> Plug.Conn.put_resp_content_type("text/html")
+      |> Plug.Conn.send_resp(200, "<html></html>")
+
+      "/without" |> request() |> respond()
+
+      marks = Map.new(Repo.all(Event), &{&1.path, &1.metadata})
+      assert marks["/with-script"] == %{"js" => true}
+      assert marks["/without"] == %{}
+    end
+
+    test "client_script: true never marks a browser sending Do Not Track or Global Privacy Control" do
+      # (the script stays silent for those, so the mark would get them judged bots)
+      enable_tracking(%{
+        "web_analytics_client_script" => "true",
+        "web_analytics_respect_dnt" => "false"
+      })
+
+      for {path, header} <- [{"/dnt", {"dnt", "1"}}, {"/gpc", {"sec-gpc", "1"}}] do
+        path
+        |> request([header])
+        |> TrackingPlug.call(TrackingPlug.init(client_script: true))
+        |> Plug.Conn.put_resp_content_type("text/html")
+        |> Plug.Conn.send_resp(200, "<html></html>")
+      end
+
+      marks = Map.new(Repo.all(Event), &{&1.path, &1.metadata})
+      assert marks["/dnt"] == %{}
+      assert marks["/gpc"] == %{}
+    end
+
+    test "client_script: true marks nothing while the script's reports are switched off" do
+      "/with-script"
+      |> request()
+      |> TrackingPlug.call(TrackingPlug.init(client_script: true))
+      |> Plug.Conn.put_resp_content_type("text/html")
+      |> Plug.Conn.send_resp(200, "<html></html>")
+
+      assert [event] = Repo.all(Event)
+      assert event.metadata == %{}
+    end
+
     test "skip/1 after the plug ran still drops the hit" do
       "/preview"
       |> request()
@@ -547,6 +594,17 @@ defmodule PhoenixKitWebAnalytics.PlugIntegrationTest do
       |> send_html()
 
       assert Repo.all(Event) == []
+    end
+
+    test "the pipeline's copy can declare the client script for a page the endpoint's copy counts" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+
+      "/pricing"
+      |> request()
+      |> through([[include_paths: ["/*"]], [client_script: true]])
+      |> send_html()
+
+      assert [%Event{path: "/pricing", metadata: %{"js" => true}}] = Repo.all(Event)
     end
 
     test "include_paths narrows what is counted" do
