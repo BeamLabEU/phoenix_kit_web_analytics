@@ -109,6 +109,21 @@ defmodule PhoenixKitWebAnalytics.Plug do
       plug's page views only: the LiveView hook can't see plug options, so a
       LiveView page to leave out entirely belongs in the
       `web_analytics_exclude_paths` setting, which both honour.
+    * `:client_script` — `true` when every HTML page this copy sees loads
+      the client script (`PhoenixKitWebAnalytics.js_sources/0`). While
+      `web_analytics_client_script` is on, its page views are marked
+      (`metadata["js"]`) the way a LiveView page running the hook is, so the
+      no-JavaScript judgement (`PhoenixKitWebAnalytics.BotSignals`) can tell
+      a visit whose script never reported — a scraper fetching HTML — on a
+      site without LiveView pages. Only for pages that really include the
+      script: a page without it never reports, and its visits would be
+      flagged. Off by default. Unlike a live connection, the script reports
+      only on a tracked click or when the page is left, and it can be stopped:
+      **a visitor whose blocker stops the script is judged a bot too**, and one
+      reading a single page past the 30-minute judgement is flagged until the
+      leave report lifts it. A browser sending Do Not Track or Global Privacy
+      Control (the script stays silent for those) is never marked. Weigh that
+      against the scrapers it catches.
 
   ## In the endpoint (opt-in)
 
@@ -205,6 +220,7 @@ defmodule PhoenixKitWebAnalytics.Plug do
   @country_headers ~w(cf-ipcountry x-vercel-ip-country fastly-geo-country x-country-code)
   @skip_key :phoenix_kit_web_analytics_skip
   @seen_key :phoenix_kit_web_analytics_seen
+  @script_key :phoenix_kit_web_analytics_client_script
   @endpoint_options [:include_paths, :exclude_paths, :api, :default_excludes]
   # What the endpoint form leaves out by default: development dashboards and
   # the usual health and readiness checks — none of them a visitor's page.
@@ -252,6 +268,12 @@ defmodule PhoenixKitWebAnalytics.Plug do
           "PhoenixKitWebAnalytics.Plug: :api must be :inherit or false, got: #{inspect(value)}"
   end
 
+  defp note_client_script(conn, opts) do
+    if Keyword.get(opts, :client_script, false) == true,
+      do: put_private(conn, @script_key, true),
+      else: conn
+  end
+
   @doc "The paths the endpoint form leaves out unless `default_excludes: false`."
   @spec default_excludes() :: [String.t()]
   def default_excludes, do: @default_excludes
@@ -265,6 +287,12 @@ defmodule PhoenixKitWebAnalytics.Plug do
     #
     # A later copy still writes the session notes (opt-out, consent), which
     # need the session an endpoint-level plug runs before.
+    #
+    # `client_script: true` is noted on the conn by any copy that has it: the
+    # page view is built when the response goes out, so the pipeline's copy can
+    # declare it for a page the endpoint's copy counts.
+    conn = note_client_script(conn, opts)
+
     cond do
       passed_over?(conn) -> conn
       seen?(conn) -> if conn.method == "GET", do: notes_only(conn, opts), else: conn
@@ -588,7 +616,7 @@ defmodule PhoenixKitWebAnalytics.Plug do
     IpHealth.sample(conn, ip)
 
     conn
-    |> build_hit(ip, duration_ms, bot_reason)
+    |> build_hit(ip, duration_ms, bot_reason, config)
     |> Map.put(:consent, consent)
     |> put_headers(conn, config)
     |> Collector.track_async()
@@ -605,7 +633,7 @@ defmodule PhoenixKitWebAnalytics.Plug do
     end
   end
 
-  defp build_hit(conn, ip, duration_ms, bot_reason) do
+  defp build_hit(conn, ip, duration_ms, bot_reason, config) do
     query_params = fetch_campaign_params(conn)
 
     %{
@@ -622,7 +650,7 @@ defmodule PhoenixKitWebAnalytics.Plug do
       status: conn.status,
       duration_ms: duration_ms,
       location: edge_location(conn),
-      metadata: live_metadata(conn),
+      metadata: page_metadata(conn, config),
       bot: bot_reason
     }
   end
@@ -636,6 +664,22 @@ defmodule PhoenixKitWebAnalytics.Plug do
        do: Map.put(hit, :headers, Profiles.request_headers(conn, store_ip == :full))
 
   defp put_headers(hit, _conn, _config), do: hit
+
+  # What the page will report if its visitor runs JavaScript: a live
+  # connection (`"lv"`), or the client script (`"js"`, from the
+  # `client_script: true` option, only while the setting accepts its reports —
+  # otherwise none would ever come — and never for a browser sending Do Not
+  # Track or Global Privacy Control, which the script stays silent for). See
+  # `PhoenixKitWebAnalytics.BotSignals`.
+  defp page_metadata(conn, config) do
+    live = live_metadata(conn)
+
+    if conn.private[@script_key] == true and config.client_script? and not privacy_signal?(conn),
+      do: Map.put(live, "js", true),
+      else: live
+  end
+
+  defp privacy_signal?(conn), do: header(conn, "dnt") == "1" or header(conn, "sec-gpc") == "1"
 
   # A page whose LiveView runs `PhoenixKitWebAnalytics.LiveHook` will report
   # its live connection; one that never does ran no JavaScript (see

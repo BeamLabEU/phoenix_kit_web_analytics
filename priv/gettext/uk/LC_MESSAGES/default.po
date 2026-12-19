@@ -1597,20 +1597,10 @@ msgstr "Записувані відвідувачі"
 msgid "Visitors recorded, %"
 msgstr "Записувані відвідувачі, %"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:559
-#, elixir-autogen, elixir-format
-msgid "Bots are recognised by the name their browser sends. This also catches ones posing as a normal browser: browsers under automation (needs the client script), page views faster than a person reads, and LiveView pages that never connected — a scraper fetching HTML runs no JavaScript."
-msgstr "Боти розпізнаються за назвою, яку надсилає їхній браузер. Це також ловить тих, хто видає себе за звичайний браузер: автоматизовані браузери (потрібен клієнтський скрипт), перегляди сторінок швидші, ніж людина читає, і сторінки LiveView, які так і не підключилися, — скрапер, що завантажує HTML, не виконує JavaScript."
-
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:556
 #, elixir-autogen, elixir-format
 msgid "Spot bots by behaviour"
 msgstr "Розпізнавати ботів за поведінкою"
-
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:127
-#, elixir-autogen, elixir-format
-msgid "Yes — its LiveView pages never connected (no JavaScript)"
-msgstr "Так — його сторінки LiveView так і не підключилися (немає JavaScript)"
 
 #: lib/phoenix_kit_web_analytics/web/session_live.ex:132
 #, elixir-autogen, elixir-format
@@ -3207,3 +3197,13 @@ msgid_plural "visitors"
 msgstr[0] "відвідувач"
 msgstr[1] "відвідувачі"
 msgstr[2] "відвідувачів"
+
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:559
+#, elixir-autogen, elixir-format
+msgid "Bots are recognised by the name their browser sends. This also catches ones posing as a normal browser: browsers under automation (needs the client script), page views faster than a person reads, and pages that never ran JavaScript (a LiveView page that never connected, or a client-script page that never reported) — a scraper fetching HTML runs no JavaScript."
+msgstr "Боти розпізнаються за назвою, яку надсилає їхній браузер. Це також ловить тих, хто видає себе за звичайний браузер: автоматизовані браузери (потрібен клієнтський скрипт), перегляди сторінок швидші, ніж людина читає, і сторінки, на яких так і не виконався JavaScript (сторінка LiveView, яка так і не підключилася, або сторінка з клієнтським скриптом, від якої так і не надійшло жодного звіту), — скрапер, що завантажує HTML, не виконує JavaScript."
+
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:127
+#, elixir-autogen, elixir-format
+msgid "Yes — its pages never ran JavaScript (no live connection or client-script report)"
+msgstr "Так — на його сторінках так і не виконався JavaScript (ні live-підключення, ні звіту клієнтського скрипта)"

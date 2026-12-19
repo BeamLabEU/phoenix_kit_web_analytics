@@ -428,10 +428,20 @@ default — **Spot bots by behaviour**):
 - **automation** — the client script reports `navigator.webdriver`, which
   Selenium, Puppeteer and Playwright set;
 - **speed** — more than 30 page views a minute from one visitor;
-- **no JavaScript** — a LiveView page whose live connection never came (no
-  exit, click or live navigation from that visitor all day), judged after
-  30 minutes. Only pages running the hook count, and the check pauses while
-  the hook is skipping LiveView visits behind a proxy (see
+- **no JavaScript** — a page that would have reported if its visitor ran
+  JavaScript, and nothing came (no exit, click, live navigation or
+  client-script report from that visitor all day), judged after 30 minutes.
+  Only pages that report count: a LiveView page running the hook, or — on a
+  site whose pages aren't LiveView — a page the plug is told loads the client
+  script (`plug PhoenixKitWebAnalytics.Plug, client_script: true`, judged only
+  while `web_analytics_client_script` accepts its reports; set it only where
+  every page that copy counts includes the script). The script reports on a
+  tracked click or when the page is left, and a blocker can stop it: with
+  this option a visitor whose blocker stops the script is judged a bot too,
+  and one still reading a single page when it is judged is flagged until
+  they leave. Browsers sending Do Not Track or Global Privacy Control are
+  never judged this way. The check pauses while the hook is skipping
+  LiveView visits behind a proxy (see
   [Behind a reverse proxy](#behind-a-reverse-proxy)).
 
 A flagged visit is marked as a bot's with the reason (shown on the visit
