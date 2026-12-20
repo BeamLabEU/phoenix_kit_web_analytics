@@ -37,10 +37,6 @@ No migration. **Requires PhoenixKit core 3.13.0 or later** (the floor was
 
 ### Fixed
 
-- The console report caps a custom range at the last two years of what was
-  asked (a longer one fell back to a week), and its answer carries whether the
-  site read raw events, so the console's raw-events note shows whenever the
-  site's own settings force a raw read, not only for the console's switches.
 - `mix precommit` builds the docs with `--warnings-as-errors`, so a broken
   reference fails there and not during `mix hex.publish`.
 
