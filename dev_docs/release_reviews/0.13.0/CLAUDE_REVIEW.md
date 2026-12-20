@@ -3,7 +3,7 @@
 Scope: `v0.12.0..eba8b37`, checked against Hex (latest published: `0.12.0`).
 That covers PR #15 (Console items, the Overview as a console report, the
 trend chart's scale and hover; merged in `bb2cc45` and already reviewed in
-`../15-console-items-report/CLAUDE_REVIEW.md`, fixes in `66a4892`), the ExDoc
+`../../pull_requests/2026/15-console-items-report/CLAUDE_REVIEW.md`, fixes in `66a4892`), the ExDoc
 gate `8b89437`, and two `mix.lock` updates (`b113b19`, `eba8b37`).
 Reviewed 2026-12-20, together with raising the core floor to 3.13.0 for the
 0.13.0 release.
