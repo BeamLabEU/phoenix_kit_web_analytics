@@ -159,7 +159,7 @@ defmodule PhoenixKitWebAnalytics.Web.OverviewReport do
           icon="hero-document-text"
           rows={@top_paths}
           label_header={gettext("Page")}
-          link={@links? && Filters.link_to(Paths.pages(), @filter)}
+          link={card_link(Paths.pages(), @filter)}
           empty_message={gettext("No page views recorded in this period.")}
         >
           <:info>
@@ -173,7 +173,7 @@ defmodule PhoenixKitWebAnalytics.Web.OverviewReport do
           icon="hero-arrow-trending-up"
           rows={@top_referrers}
           label_header={gettext("Came from")}
-          link={@links? && Filters.link_to(Paths.sources(), @filter)}
+          link={card_link(Paths.sources(), @filter)}
           empty_message={gettext("All traffic in this period was direct.")}
           info_align="end"
         >
@@ -198,7 +198,7 @@ defmodule PhoenixKitWebAnalytics.Web.OverviewReport do
           rows={@channels}
           labels={:channel}
           label_header={gettext("Channel")}
-          link={@links? && Filters.link_to(Paths.sources(), @filter)}
+          link={card_link(Paths.sources(), @filter)}
         >
           <:info>
             <p>{gettext("Where visitors came from, grouped by kind:")}</p>
@@ -222,7 +222,7 @@ defmodule PhoenixKitWebAnalytics.Web.OverviewReport do
           rows={@devices}
           labels={:device}
           label_header={gettext("Device")}
-          link={@links? && Filters.link_to(Paths.technology(), @filter)}
+          link={card_link(Paths.technology(), @filter)}
           info_align="end"
         >
           <:info>
@@ -241,7 +241,7 @@ defmodule PhoenixKitWebAnalytics.Web.OverviewReport do
           rows={label_interactions(@interactions)}
           label_header={gettext("Action")}
           metric_header={gettext("Times")}
-          link={@links? && Filters.link_to(Paths.events(), @filter)}
+          link={card_link(Paths.events(), @filter)}
           empty_message={gettext("No clicks or form submits recorded in this period.")}
         >
           <:info>
@@ -264,7 +264,7 @@ defmodule PhoenixKitWebAnalytics.Web.OverviewReport do
           rows={@exit_pages}
           label_header={gettext("Page")}
           metric_header={gettext("Exits")}
-          link={@links? && Filters.link_to(Paths.sessions(), @filter)}
+          link={card_link(Paths.sessions(), @filter)}
           link_label={gettext("Visits")}
           empty_message={gettext("No exits recorded in this period.")}
           info_align="end"
@@ -282,6 +282,10 @@ defmodule PhoenixKitWebAnalytics.Web.OverviewReport do
     </div>
     """
   end
+
+  # A card's link into this site's report page, keeping the filter; none on a console.
+  defp card_link(_path, nil), do: nil
+  defp card_link(path, filter), do: Filters.link_to(path, filter)
 
   defp bucket_label(:hour), do: gettext("hourly")
   defp bucket_label(:month), do: gettext("monthly")

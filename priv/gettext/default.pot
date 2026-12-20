@@ -1106,7 +1106,7 @@ msgstr ""
 msgid "an ad"
 msgstr ""
 
-#: lib/phoenix_kit_web_analytics/web/overview_report.ex:288
+#: lib/phoenix_kit_web_analytics/web/overview_report.ex:292
 #, elixir-autogen, elixir-format
 msgid "daily"
 msgstr ""
@@ -1116,12 +1116,12 @@ msgstr ""
 msgid "email"
 msgstr ""
 
-#: lib/phoenix_kit_web_analytics/web/overview_report.ex:286
+#: lib/phoenix_kit_web_analytics/web/overview_report.ex:290
 #, elixir-autogen, elixir-format
 msgid "hourly"
 msgstr ""
 
-#: lib/phoenix_kit_web_analytics/web/overview_report.ex:287
+#: lib/phoenix_kit_web_analytics/web/overview_report.ex:291
 #, elixir-autogen, elixir-format
 msgid "monthly"
 msgstr ""

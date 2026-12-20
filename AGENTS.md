@@ -129,8 +129,10 @@ can't, stays optional, and never writes a cookie or storage.
   drawn from its numbers alone: `DashboardLive` passes its `filter` (the
   cards link into the report pages), a console passes none (no links).
 - `console_items.ex` + `console_report.ex` — what a PhoenixKit Console may
-  read (`console_items/0`, `console_renderers/0`; not `@impl`, older cores
-  never call them): totals, paths and referring sites only, each item off
+  read (`console_items/0`, `console_renderers/0`; not `@impl` — not
+  `PhoenixKit.Module` callbacks: core 3.13's console agent finds
+  `console_items/0` by `function_exported?/3`, and `console_renderers/0` is
+  read by a console app, not core): totals, paths and referring sites only, each item off
   until the site admin switches it on in core's Settings → Console. The
   Overview as a `:report` item: `answer/1` runs on the site with the
   console's untrusted params (a known period, a custom range read by

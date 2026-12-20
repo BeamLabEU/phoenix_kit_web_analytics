@@ -1107,7 +1107,7 @@ msgstr "sisselogitud kasutaja"
 msgid "an ad"
 msgstr "reklaam"
 
-#: lib/phoenix_kit_web_analytics/web/overview_report.ex:288
+#: lib/phoenix_kit_web_analytics/web/overview_report.ex:292
 #, elixir-autogen, elixir-format
 msgid "daily"
 msgstr "iga päev"
@@ -1117,12 +1117,12 @@ msgstr "iga päev"
 msgid "email"
 msgstr "e-post"
 
-#: lib/phoenix_kit_web_analytics/web/overview_report.ex:286
+#: lib/phoenix_kit_web_analytics/web/overview_report.ex:290
 #, elixir-autogen, elixir-format
 msgid "hourly"
 msgstr "iga tund"
 
-#: lib/phoenix_kit_web_analytics/web/overview_report.ex:287
+#: lib/phoenix_kit_web_analytics/web/overview_report.ex:291
 #, elixir-autogen, elixir-format
 msgid "monthly"
 msgstr "iga kuu"
