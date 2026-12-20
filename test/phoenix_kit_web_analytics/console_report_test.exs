@@ -90,10 +90,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
     assert html =~ "web-analytics-console-report"
   end
 
-  test "a custom period is capped: two years at most, from 2000 on" do
-    wide =
-      ConsoleReport.answer(%{"period" => "custom", "from" => "0001-01-01", "to" => "9999-12-31"})
-
+  test "a custom period is capped: the last two years of what was asked, from 2000 on" do
     ok =
       ConsoleReport.answer(%{"period" => "custom", "from" => "2026-01-01", "to" => "2026-03-01"})
 
@@ -101,12 +98,45 @@ defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
       ConsoleReport.answer(%{"period" => "custom", "from" => "2026-03-01", "to" => "2026-01-01"})
 
     assert ok["from"] == "2026-01-01"
-    refute wide["from"] == "0001-01-01"
     # A reversed pair is swapped, as the Overview's own URL does — not dropped to a week.
     assert {backwards["from"], backwards["to"]} == {"2026-01-01", "2026-03-01"}
 
-    # The cap is on the range as clamped: 2000-01-01 to today is far more than two years.
-    assert Date.diff(Date.from_iso8601!(wide["to"]), Date.from_iso8601!(wide["from"])) <= 731
+    # A range longer than two years keeps the day it ends on and is clamped to
+    # 731 days back from it, not dropped to a week.
+    last = Date.add(Date.utc_today(), -10)
+
+    wide =
+      ConsoleReport.answer(%{
+        "period" => "custom",
+        "from" => last |> Date.add(-2_000) |> Date.to_iso8601(),
+        "to" => Date.to_iso8601(last)
+      })
+
+    assert wide["to"] == Date.to_iso8601(last)
+    assert wide["from"] == last |> Date.add(-731) |> Date.to_iso8601()
+
+    # Inputs are clamped first (2000-01-01 to today), then capped the same way.
+    widest =
+      ConsoleReport.answer(%{"period" => "custom", "from" => "0001-01-01", "to" => "9999-12-31"})
+
+    assert widest["to"] == Date.to_iso8601(Date.utc_today())
+
+    assert Date.diff(
+             Date.from_iso8601!(widest["to"]),
+             Date.from_iso8601!(widest["from"])
+           ) == 731
+  end
+
+  test "the answer says whether the site read raw events, and the switches read as the URL reads them" do
+    assert ConsoleReport.answer(%{"period" => "7d"})["raw"] == false
+    assert ConsoleReport.answer(%{"period" => "7d", "bots" => "1"})["raw"] == true
+    assert ConsoleReport.answer(%{"period" => "7d", "flagged" => "on"})["raw"] == true
+    assert ConsoleReport.answer(%{"period" => "7d", "bots" => "on"})["bots"] == true
+
+    assert {:ok, %{raw: true}} = ConsoleReport.decode(%{"v" => 1, "raw" => true})
+    # A short answer falls back to the console's own switches.
+    assert {:ok, %{raw: true}} = ConsoleReport.decode(%{"v" => 1, "bots" => true})
+    assert {:ok, %{raw: false}} = ConsoleReport.decode(%{"v" => 1})
   end
 
   test "the console draws it with this module's renderer" do
