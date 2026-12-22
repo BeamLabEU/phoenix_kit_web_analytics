@@ -576,6 +576,39 @@ defmodule PhoenixKitWebAnalytics.ConsentEntryPointsTest do
       assert Repo.all(VisitorProfile) == []
     end
 
+    test "with a LiveView socket the hook read, the event joins that visitor's visit" do
+      page("/checkout", [{"x-test-consent", "yes"}])
+
+      client = %{
+        ip: "127.0.0.1",
+        user_agent: @chrome,
+        language: nil,
+        consent: Consent.all(),
+        consent_context: nil
+      }
+
+      socket = %Phoenix.LiveView.Socket{
+        assigns: %{__changed__: %{}, __phoenix_kit_web_analytics_client: client},
+        host_uri: URI.parse("http://www.example.com")
+      }
+
+      assert PhoenixKitWebAnalytics.LiveHook.visitor(socket) == client
+
+      PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket, path: "/checkout"})
+
+      assert [view, event] = events()
+      assert event.event_name == "countdown.created"
+      assert event.visitor_id == view.visitor_id
+      refute Map.has_key?(Map.from_struct(event), :socket)
+    end
+
+    test "with a socket the hook didn't run on, nothing is stored" do
+      socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}}}
+
+      assert PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket}) == :ok
+      assert events() == []
+    end
+
     test "with the conn, a visitor who agreed is the plug's own visitor" do
       page("/checkout", [{"x-test-consent", "yes"}])
       conn = request("/checkout", [{"x-test-consent", "yes"}])

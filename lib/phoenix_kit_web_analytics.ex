@@ -60,6 +60,7 @@ defmodule PhoenixKitWebAnalytics do
   alias PhoenixKitWebAnalytics.Collector
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Consent
+  alias PhoenixKitWebAnalytics.LiveHook
   alias PhoenixKitWebAnalytics.Reports
   alias PhoenixKitWebAnalytics.Tracking
 
@@ -346,7 +347,17 @@ defmodule PhoenixKitWebAnalytics do
   whose visits may not be counted is not stored, and nothing is kept about
   one who did not allow it.
 
-  **A hit with neither `:conn` nor `:consent` is stored as the host's own
+  In a LiveView (a `handle_event`, say) pass the socket instead:
+
+      PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket})
+
+  It takes the same from what `PhoenixKitWebAnalytics.LiveHook` read when the
+  page connected (address, User-Agent, language, the visitor's answer), plus
+  the page's host and the signed-in user, so the event joins the visit. On a
+  socket the hook didn't run on, or before it connects, there is no visitor
+  to join and no answer to respect: the event is not stored.
+
+  **A hit with neither `:conn`, `:socket` nor `:consent` is stored as the host's own
   decision.** Nothing is asked of the visitor for it. If you pass `:ip` or
   `:user_agent` by hand while a `web_analytics_consent_*` rule waits for an
   answer, an event and a profile are stored for a visitor who may have
@@ -426,6 +437,20 @@ defmodule PhoenixKitWebAnalytics do
     |> Map.put_new_lazy(:consent, fn -> Consent.for_conn(conn, Config.collection_config()) end)
   end
 
+  defp from_conn(%{socket: %Phoenix.LiveView.Socket{} = socket} = attrs) do
+    client = LiveHook.visitor(socket)
+
+    attrs
+    |> Map.delete(:socket)
+    |> Map.put_new(:ip, client[:ip])
+    |> Map.put_new(:user_agent, client[:user_agent])
+    |> Map.put_new(:language, client[:language])
+    |> Map.put_new_lazy(:site, fn -> socket.host_uri && socket.host_uri.host end)
+    |> Map.put_new_lazy(:user_uuid, fn -> Tracking.current_user_uuid(socket.assigns) end)
+    |> Map.put_new(:consent, client[:consent])
+    |> Map.put_new(:consent_context, client[:consent_context])
+  end
+
   defp from_conn(attrs), do: Map.delete(attrs, :conn)
 
   # A browser asking not to be tracked is left alone here as it is by the
@@ -436,6 +461,15 @@ defmodule PhoenixKitWebAnalytics do
     if Config.collection_config().respect_dnt? and Consent.objected?(conn),
       do: :ok,
       else: attrs |> from_conn() |> Collector.track_async()
+  end
+
+  # A LiveView with no visitor the hook read: nobody to join, no answer to
+  # respect, so nothing is stored.
+  defp track(%{socket: %Phoenix.LiveView.Socket{} = socket} = attrs) do
+    case LiveHook.visitor(socket) do
+      nil -> :ok
+      _client -> attrs |> from_conn() |> Collector.track_async()
+    end
   end
 
   defp track(attrs), do: attrs |> from_conn() |> Collector.track_async()

@@ -464,15 +464,16 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
       assert length(events()) == 6
     end
 
-    test "custom events are not limited, and 0 turns the ceiling off", %{conn: conn} do
+    test "custom events meet the same ceiling, and 0 turns it off", %{conn: conn} do
       Application.put_env(:phoenix_kit_web_analytics, :client_hits_per_minute, 1)
 
       for _ <- 1..3, do: post(conn, @beacon_path, %{"n" => "signup", "p" => "/pricing"})
-      assert length(events()) == 3
+      assert length(events()) == 1
 
       Application.put_env(:phoenix_kit_web_analytics, :client_hits_per_minute, 0)
+      for _ <- 1..3, do: post(conn, @beacon_path, %{"n" => "signup", "p" => "/pricing"})
       for _ <- 1..3, do: post(conn, @beacon_path, @rated_click)
-      assert length(events()) == 6
+      assert length(events()) == 7
     end
   end
 end

@@ -554,6 +554,17 @@ defmodule PhoenixKitWebAnalytics.LiveHook do
   defp same_path?(nil, _parsed), do: false
   defp same_path?(previous, parsed), do: URI.parse(previous).path == parsed.path
 
+  @doc """
+  The visitor behind a LiveView, as the hook read them at mount: address,
+  User-Agent, language and what they allowed. `nil` when the hook didn't run
+  on this socket's `live_session` (or couldn't name the visitor), and before
+  the socket connects.
+
+  `PhoenixKitWebAnalytics.track_event/2` reads it for `socket:`.
+  """
+  @spec visitor(Phoenix.LiveView.Socket.t()) :: map() | nil
+  def visitor(%Phoenix.LiveView.Socket{assigns: assigns}), do: assigns[@client_key]
+
   # ── connection facts ──────────────────────────────────────────────────────
 
   defp opted_out?(session) when is_map(session), do: session[Tracking.dnt_session_key()] == true
