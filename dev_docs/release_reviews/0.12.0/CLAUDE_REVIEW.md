@@ -2,9 +2,9 @@
 
 Scope: `v0.11.0..d13c311`, checked against Hex (latest published: `0.11.0`).
 That covers PR #14 (the 14-day period and the custom date range, merged in
-`fecc0a5` with Codex's fixes, see `../14-custom-period/CODEX_REVIEW.md`), the
+`fecc0a5` with Codex's fixes, see `../../pull_requests/2026/14-custom-period/CODEX_REVIEW.md`), the
 Vibe follow-up `8b10f60` (ISO date-time strings in `custom_range/3`, see
-`../14-custom-period/VIBE_REVIEW.md`) and two `mix.lock` updates (`8732bbf`,
+`../../pull_requests/2026/14-custom-period/VIBE_REVIEW.md`) and two `mix.lock` updates (`8732bbf`,
 `d13c311`). Reviewed 2026-12-06, together with raising the core floor to
 3.11.0 for the 0.12.0 release.
 

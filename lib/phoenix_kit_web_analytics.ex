@@ -63,7 +63,7 @@ defmodule PhoenixKitWebAnalytics do
   alias PhoenixKitWebAnalytics.Reports
   alias PhoenixKitWebAnalytics.Tracking
 
-  @version "0.12.0"
+  @version "0.13.0"
 
   # ── Required callbacks ─────────────────────────────────────────────────────
 
@@ -108,8 +108,8 @@ defmodule PhoenixKitWebAnalytics do
   @impl PhoenixKit.Module
   def version, do: @version
 
-  # Not marked `@impl`: the callback is newer than the oldest core this module supports, and
-  # a core without the console agent never calls it.
+  # Not marked `@impl`: `PhoenixKit.Module` has no such callback; core's console agent
+  # (3.13+) finds it with `function_exported?/3`.
   @doc "What this module can share with a PhoenixKit Console: `PhoenixKitWebAnalytics.ConsoleItems`."
   @spec console_items() :: [map()]
   def console_items, do: PhoenixKitWebAnalytics.ConsoleItems.items()

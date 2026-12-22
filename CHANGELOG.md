@@ -3,6 +3,43 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.13.0 - 2026-12-20
+
+No migration. **Requires PhoenixKit core 3.13.0 or later** (the floor was
+3.11.0), the first with the PhoenixKit Console: update both together,
+`mix deps.update phoenix_kit phoenix_kit_web_analytics`.
+
+### Added
+
+- **What Web Analytics shares with a PhoenixKit Console** (`console_items/0`,
+  read by core 3.13's Settings → Console). Visitors right now, page views
+  today, a 7-day summary, 30 days of visitors and page views per day, and the
+  top 10 pages and referrers of the last 7 days. Each is business data, names
+  no person, and is off until the site's administrator switches it on.
+- **The Overview as a console report** ("Reports", a `:report` item): a
+  console asks for it while someone looks, for any period the Overview offers
+  (a custom range at most two years long), and gets the Overview's own
+  numbers as JSON. A console with this module installed draws it with the
+  Overview's components (`console_renderers/0`,
+  `PhoenixKitWebAnalytics.ConsoleReport`); one without it draws a short plain
+  summary carried in the same answer.
+
+### Changed
+
+- **The Overview's trend chart** has a vertical scale in round steps with
+  gridlines, and hovering anywhere over a column, an empty day included,
+  shows its date and figure at once. It is drawn with plain HTML bars instead
+  of core's SVG `bar_chart`, whose tooltip came only after the browser's delay
+  and only over a bar. Still server-rendered, no JavaScript.
+- The bars behind the rows of the breakdown cards sit behind the label only,
+  never under the numbers.
+- PhoenixKit core requirement raised to `>= 3.13.0 and < 4.0.0`.
+
+### Fixed
+
+- `mix precommit` builds the docs with `--warnings-as-errors`, so a broken
+  reference fails there and not during `mix hex.publish`.
+
 ## 0.12.0 - 2026-12-06
 
 No migration. **Requires PhoenixKit core 3.11.0 or later** (the floor was

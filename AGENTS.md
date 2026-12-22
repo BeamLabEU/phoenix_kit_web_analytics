@@ -129,8 +129,10 @@ can't, stays optional, and never writes a cookie or storage.
   drawn from its numbers alone: `DashboardLive` passes its `filter` (the
   cards link into the report pages), a console passes none (no links).
 - `console_items.ex` + `console_report.ex` — what a PhoenixKit Console may
-  read (`console_items/0`, `console_renderers/0`; not `@impl`, older cores
-  never call them): totals, paths and referring sites only, each item off
+  read (`console_items/0`, `console_renderers/0`; not `@impl` — not
+  `PhoenixKit.Module` callbacks: core 3.13's console agent finds
+  `console_items/0` by `function_exported?/3`, and `console_renderers/0` is
+  read by a console app, not core): totals, paths and referring sites only, each item off
   until the site admin switches it on in core's Settings → Console. The
   Overview as a `:report` item: `answer/1` runs on the site with the
   console's untrusted params (a known period, a custom range read by
@@ -456,8 +458,46 @@ pointers.
 
 Start with an action verb: `Add`, `Update`, `Fix`, `Remove`, `Merge`.
 
-## Pull Requests
+## Pull Requests and reviews
 
-Review files go in `dev_docs/pull_requests/{year}/{pr_number}-{slug}/`, named
-`{AGENT}_REVIEW.md`. Severity levels: `BUG - CRITICAL`, `BUG - HIGH`,
-`BUG - MEDIUM`, `IMPROVEMENT - HIGH`, `IMPROVEMENT - MEDIUM`, `NITPICK`.
+Severity levels: `BUG - CRITICAL`, `BUG - HIGH`, `BUG - MEDIUM`,
+`IMPROVEMENT - HIGH`, `IMPROVEMENT - MEDIUM`, `NITPICK`. The layout follows
+core's (`phoenix_kit/AGENTS.md`, "dev_docs"); `dev_docs/README.md` has the
+same table.
+
+| What you are writing | Where it goes |
+|---|---|
+| A review of one pull request | `dev_docs/pull_requests/{year}/{pr_number}-{slug}/{AGENT}_REVIEW.md` |
+| A release review (everything since the last release, before the next) | `dev_docs/release_reviews/{version}/{AGENT}_REVIEW.md` |
+| Any other review (direct commits, a batch of merges, a topic, a week) | `dev_docs/reviews/{YYYY-MM-DD}-{topic}/{AGENT}_REVIEW.md` |
+| A handoff, or a bug report or spec sent by a host or another module | `dev_docs/handoffs/{YYYY-MM-DD}-{topic}.md` |
+| The design of a change | `dev_docs/plans/{YYYY-MM-DD}-{topic}.md` |
+| The diagnosis of one bug | `dev_docs/investigations/{YYYY-MM-DD}-{topic}.md` |
+| A pattern checked across the codebase | `dev_docs/audits/{YYYY-MM-DD}-{topic}-audit.md` |
+| How a part of the module works, for contributors | `dev_docs/guides/{YYYY-MM-DD}-{topic}.md` |
+
+- ⚠️ **`dev_docs/pull_requests/` holds pull requests only.** Every folder in
+  it starts with a real PR number. A review of anything that is not one PR
+  goes to `release_reviews/` or `reviews/`. A review of several PRs at once
+  writes one file per PR under `pull_requests/` and its summary under
+  `reviews/` (as `reviews/2026-10-07-ad-click-ids-and-client-ip/` does for
+  PRs #3 and #4).
+- **Only `pull_requests/` has a `{year}/` level.** `release_reviews/` is by
+  version, without the tag's `v` (`0.13.0`), `reviews/` by the day of the
+  review and a topic.
+- **A release review is filed under the version it is for** — the release it
+  prepares, not the one it starts from (the review of `v0.12.0..HEAD` made
+  for 0.13.0 is `release_reviews/0.13.0/`). The folder is made by the first
+  review and shared by every agent reviewing that release.
+- **Each agent writes its own file** (`CLAUDE_REVIEW.md`, `CODEX_REVIEW.md`,
+  …) and never edits another agent's. A second review of the same thing by
+  the same agent is a new section in its own file, or a file with the date in
+  its name (`CODEX_REVIEW_2026-11-21.md`).
+- **A review is written to its file, not only said in the chat.** A review
+  that fixed things names the commits.
+- **Nothing is kept directly in `dev_docs/`** except `README.md` and
+  `todos.md`. A note that fits no folder is a handoff.
+- **Moving a document:** `git mv` it, then fix the links to it (`git grep`
+  the old path; reviews link each other with relative paths).
+- `dev_docs/` is never published: the package is `lib priv .formatter.exs
+  mix.exs README.md CHANGELOG.md LICENSE` (`package/0`).

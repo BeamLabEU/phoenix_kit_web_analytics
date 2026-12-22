@@ -1,8 +1,8 @@
 defmodule PhoenixKitWebAnalytics.ConsoleItemsTest do
   @moduledoc """
   What Web Analytics shares with a PhoenixKit Console: valid declarations (checked through
-  core's own normalizer when the core has the console agent) and collectors returning the
-  shapes their kinds take, on today's events.
+  core's own normalizer) and collectors returning the shapes their kinds take, on today's
+  events.
   """
   use PhoenixKitWebAnalytics.DataCase, async: false
 
@@ -11,21 +11,17 @@ defmodule PhoenixKitWebAnalytics.ConsoleItemsTest do
 
   test "every item is business data, keyed under the module and declared validly" do
     items = PhoenixKitWebAnalytics.console_items()
-    reports? = function_exported?(AgentItems, :answer, 3)
-    assert length(items) == if(reports?, do: 8, else: 7)
+    assert length(items) == 8
+    assert [%{kind: :report, key: "web_analytics.reports"} | _] = items
     assert Enum.all?(items, &String.starts_with?(&1.key, "web_analytics."))
     assert Enum.all?(items, &(&1.sensitivity == :business))
     refute Enum.any?(items, &Map.get(&1, :personal_data))
   end
 
-  # Decided at compile time, like the encoding test below: a runtime `if` still compiles
-  # the call, which warns of an undefined module against a core without the console agent.
-  if Code.ensure_loaded?(AgentItems) do
-    test "core's own normalizer accepts every item" do
-      items = PhoenixKitWebAnalytics.console_items()
-      normalized = Enum.flat_map(items, &AgentItems.normalize(&1, "web_analytics"))
-      assert length(normalized) == length(items)
-    end
+  test "core's own normalizer accepts every item" do
+    items = PhoenixKitWebAnalytics.console_items()
+    normalized = Enum.flat_map(items, &AgentItems.normalize(&1, "web_analytics"))
+    assert length(normalized) == length(items)
   end
 
   test "the collectors count today's traffic in the shapes of their kinds" do
@@ -54,21 +50,38 @@ defmodule PhoenixKitWebAnalytics.ConsoleItemsTest do
     assert is_list(rows)
   end
 
-  if Code.ensure_loaded?(AgentItems) do
-    test "core encodes every collector's value without an error" do
-      insert_event(%{visitor_id: "alice", path: "/"})
+  test "core encodes every collector's value without an error" do
+    insert_event(%{visitor_id: "alice", path: "/"})
 
-      encoded =
-        PhoenixKitWebAnalytics.console_items()
-        |> Enum.flat_map(&AgentItems.normalize(&1, "web_analytics"))
-        |> AgentItems.collect_all()
-        |> Map.new()
+    encoded =
+      PhoenixKitWebAnalytics.console_items()
+      |> Enum.flat_map(&AgentItems.normalize(&1, "web_analytics"))
+      |> AgentItems.collect_all()
+      |> Map.new()
 
-      for {key, item} <- encoded do
-        refute Map.has_key?(item, "error"), "#{key}: #{inspect(item)}"
-      end
-
-      assert encoded["web_analytics.top_pages_7d"]["data"]["rows"] == [["/", 1, 1]]
+    for {key, item} <- encoded do
+      refute Map.has_key?(item, "error"), "#{key}: #{inspect(item)}"
     end
+
+    assert encoded["web_analytics.top_pages_7d"]["data"]["rows"] == [["/", 1, 1]]
+  end
+
+  # The report's whole path on the site, through core's own answer: switched on per link,
+  # run under core's timeout, and checked as JSON under core's size cap.
+  test "core answers the report item once it is switched on, and refuses it otherwise" do
+    insert_event(%{visitor_id: "alice", path: "/"})
+
+    items =
+      PhoenixKitWebAnalytics.console_items()
+      |> Enum.flat_map(&AgentItems.normalize(&1, "web_analytics"))
+
+    on = %PhoenixKit.ConsoleAgent.Link{settings: %{"items" => %{"web_analytics.reports" => true}}}
+    off = %PhoenixKit.ConsoleAgent.Link{settings: %{}}
+
+    assert {:ok, %{"v" => 1, "overview" => %{"pageviews" => 1}, "plain" => [_ | _]}} =
+             AgentItems.answer(on, "web_analytics.reports", %{"period" => "today"}, items)
+
+    assert {:error, :not_shared} =
+             AgentItems.answer(off, "web_analytics.reports", %{"period" => "today"}, items)
   end
 end

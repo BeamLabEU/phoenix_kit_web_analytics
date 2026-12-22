@@ -6,8 +6,8 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
 
   All of it is **business** data (a member of the console's organisation doesn't see it) and
   none of it names a person: totals, paths and referring sites only. Nothing is sent until the
-  site admin switches an item on in Settings → Console, and a core without the console agent
-  never calls these functions.
+  site admin switches an item on in Settings → Console (core 3.13 or later, the floor this
+  module requires: `PhoenixKit.ConsoleAgent.Items` finds `console_items/0` by name).
 
   The numbers are the ones the admin's reports show, with the same exclusions (bots and the
   site's own traffic left out by the settings), read through `PhoenixKitWebAnalytics.Reports`
@@ -20,32 +20,20 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
 
   @doc "The items, for `PhoenixKitWebAnalytics.console_items/0`."
   @spec items() :: [map()]
-  def items, do: report_item() ++ figures()
+  def items, do: [report_item() | figures()]
 
-  # The browsable overview (`PhoenixKitWebAnalytics.ConsoleReport`), declared only to a core
-  # that knows `:report` items: an older one would log it as invalid at every check-in.
+  # The browsable overview (`PhoenixKitWebAnalytics.ConsoleReport`).
   defp report_item do
-    if report_kind?() do
-      [
-        %{
-          key: "web_analytics.reports",
-          kind: :report,
-          title: "Reports",
-          description:
-            "The Web Analytics overview, browsable from the console for any period while someone looks at it: the same numbers as on this site",
-          sensitivity: :business,
-          query: {PhoenixKitWebAnalytics.ConsoleReport, :answer},
-          renderer: PhoenixKitWebAnalytics.ConsoleReport.renderer()
-        }
-      ]
-    else
-      []
-    end
-  end
-
-  defp report_kind? do
-    items = PhoenixKit.ConsoleAgent.Items
-    Code.ensure_loaded?(items) and function_exported?(items, :answer, 3)
+    %{
+      key: "web_analytics.reports",
+      kind: :report,
+      title: "Reports",
+      description:
+        "The Web Analytics overview, browsable from the console for any period while someone looks at it: the same numbers as on this site",
+      sensitivity: :business,
+      query: {PhoenixKitWebAnalytics.ConsoleReport, :answer},
+      renderer: PhoenixKitWebAnalytics.ConsoleReport.renderer()
+    }
   end
 
   defp figures do

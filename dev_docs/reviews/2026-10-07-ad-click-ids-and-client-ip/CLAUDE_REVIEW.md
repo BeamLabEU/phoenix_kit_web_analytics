@@ -11,6 +11,10 @@ Author: timujinne · Merged together: 3036c8e (#3) and 6bf468e (#4), 2026-10-07
   and the no-JavaScript bot judgement pauses while skips are ≥ 5 % of a node's
   live visits. 19 files, +1.5k / −0.7k.
 
+Each PR's part of this review, with its own findings, is also in
+`dev_docs/pull_requests/2026/3-ad-click-ids/CLAUDE_REVIEW.md` and
+`dev_docs/pull_requests/2026/4-real-client-ip/CLAUDE_REVIEW.md`.
+
 Both PRs carry their own post-review fix commits (`2bca92e`, `fb03987`,
 `9667247`, `8c38a38`, `d04553c`), so this was a fresh pass over the merged
 result: the write path (`tracking.ex`, `collector.ex`, `plug.ex`,

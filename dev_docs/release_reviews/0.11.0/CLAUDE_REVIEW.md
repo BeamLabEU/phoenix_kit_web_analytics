@@ -4,7 +4,7 @@ Scope: `v0.10.1..ecfaac5`, checked against Hex (latest published:
 `0.10.1`, 2026-11-23). That is PR #13 (bot names, the V11 `daily_bots`
 rollup, "judged automated" numbers, the client-script ceiling, the quiet
 `Server-Timing` flag, the endpoint form of the plug) with Codex's fixes
-(`b04fe98`, see `../13-bot-traffic/CODEX_REVIEW.md`), the `<.beacon />`
+(`b04fe98`, see `../../pull_requests/2026/13-bot-traffic/CODEX_REVIEW.md`), the `<.beacon />`
 CSP-nonce change (`61549a2`) and its lint test, a `PGDATABASE` fallback in
 `config/test.exs`, and three `mix.lock` updates (one for EEF-CVE-2026-133555
 in `db_connection`). Reviewed 2026-11-29.

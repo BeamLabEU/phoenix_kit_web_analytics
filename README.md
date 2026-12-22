@@ -108,14 +108,16 @@ date fields (core's `date_input`), both included, and kept in the URL
 days are UTC days, not the viewer's local ones. A range longer than 92 days is
 charted by month, from the first month with data.
 
-Charts are core's server-rendered SVG components — no charting library, no
-JavaScript in the admin either.
+Charts are server-rendered — core's SVG components, and plain HTML bars for
+the Overview's trend (a round vertical scale, and a day's figure on hover at
+once, empty days included). No charting library, no JavaScript in the admin
+either.
 
 ## Installation
 
 ```elixir
 # mix.exs
-{:phoenix_kit_web_analytics, "~> 0.12"}
+{:phoenix_kit_web_analytics, "~> 0.13"}
 ```
 
 ```bash
@@ -227,6 +229,29 @@ a flood on any real site: only certain channels, only certain landing pages,
 skip signed-in users, and an hourly cap (the next alert says how many were
 held back). Alert text never contains an email address or anything a visitor
 typed.
+
+## PhoenixKit Console
+
+A site linked to a PhoenixKit Console (core's Settings → Console) can share
+Web Analytics figures with it. Every item is off until the site's
+administrator switches it on there, and none of them names a person: totals,
+paths and referring sites only, marked as business data.
+
+| Item | Kind | Sent |
+|---|---|---|
+| Visitors right now (last 5 minutes) | number | every check-in |
+| Page views today (UTC) | number | every check-in |
+| Last 7 days: visitors, page views, visits, bounce rate, average visit | key/values | hourly |
+| Visitors per day, page views per day (30 days) | series | hourly |
+| Top pages, top referrers (7 days, 10 rows) | table | hourly |
+| **Reports** — the Overview for any period, while someone looks at it | report | on request |
+
+The numbers are the ones the site's own Overview shows, with the same
+exclusions. A console with this module installed draws the Reports item with
+the Overview's own components; one without it draws a short plain summary.
+The console's period is untrusted input: only a known period, two dates
+(clamped as the Overview's URL is, and at most two years apart) and the two
+switches are read.
 
 ## Custom events
 

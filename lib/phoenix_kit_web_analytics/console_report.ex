@@ -28,6 +28,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
   import PhoenixKitWebAnalytics.Web.OverviewReport
 
   alias PhoenixKitWebAnalytics.{Config, Reports}
+  alias PhoenixKitWebAnalytics.Web.Filters
 
   @version 1
   @top 8
@@ -56,8 +57,8 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
         period: period,
         from: from,
         to: to,
-        flagged: params["flagged"] in [true, "1", "true"],
-        bots: params["bots"] in [true, "1", "true"]
+        flagged: params["flagged"] in [true, "1", "true", "on"],
+        bots: params["bots"] in [true, "1", "true", "on"]
       )
 
     {from, to} = Reports.filter_dates(filter)
@@ -80,6 +81,10 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
       "bucket" => Atom.to_string(bucket),
       "bots" => filter.bots,
       "flagged" => filter.flagged,
+      # Whether the site read raw events for this answer (the console's switches,
+      # or the site's own settings counting a kind of own traffic in), so the
+      # console can show its raw-events note whenever the read was raw.
+      "raw" => Filters.raw?(filter),
       "session_timeout" => Config.session_timeout_minutes(),
       "overview" => numbers(Reports.overview(filter)),
       "previous" => filter |> Reports.previous_overview() |> numbers(),
@@ -157,14 +162,18 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
 
   # A console asks; the site decides how much work that is. The dates are read as the
   # Overview's URL reads them (`Reports.custom_range/3`: kept between 2000-01-01 and today,
-  # a reversed pair swapped, a missing one defaulted), and the result spans at most two
-  # years; a longer one falls back to the period's default (the last week).
+  # a reversed pair swapped, a missing one defaulted), and a range longer than two years is
+  # clamped to its last two years, ending on the day asked for.
   @max_custom_days 731
 
   defp custom_range(params) do
     {first, last} = Reports.custom_range(params["from"], params["to"])
 
-    if Date.diff(last, first) <= @max_custom_days, do: {first, last}, else: {nil, nil}
+    if Date.diff(last, first) <= @max_custom_days do
+      {first, last}
+    else
+      {Date.add(last, -@max_custom_days), last}
+    end
   end
 
   defp iso(nil), do: nil
@@ -234,6 +243,9 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
        bucket: bucket,
        bots: a["bots"] == true,
        flagged: a["flagged"] == true,
+       # The site says whether its read went to raw events; a short answer
+       # falls back to the console's own switches.
+       raw: a["raw"] == true or a["bots"] == true or a["flagged"] == true,
        session_timeout: int(a["session_timeout"]) || 30,
        overview: atomize(a["overview"]) || atomize(%{}),
        previous: atomize(a["previous"]),
@@ -344,7 +356,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
           today={@report.today}
           flagged={@report.flagged}
           bots={@report.bots}
-          raw={@report.flagged or @report.bots}
+          raw={@report.raw}
         />
         <span :if={@loading} class="loading loading-spinner loading-sm text-base-content/50"></span>
       </div>
