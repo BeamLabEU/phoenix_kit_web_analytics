@@ -27,7 +27,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
     %{
       key: "web_analytics.reports",
       kind: :report,
-      title: "Reports",
+      title: "Web Analytics reports",
       description:
         "The Web Analytics overview, browsable from the console for any period while someone looks at it: the same numbers as on this site",
       sensitivity: :business,
@@ -64,7 +64,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
         key: "web_analytics.summary_7d",
         kind: :key_values,
         title: "Last 7 days",
-        description: "Visitors, page views, sessions, bounce rate and visit length",
+        description: "Visitors, page views, visits, bounce rate and visit length",
         every: :hourly,
         sensitivity: :business,
         collect: {__MODULE__, :summary_7d}
@@ -123,9 +123,9 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
     [
       {"Visitors", o.visitors},
       {"Page views", o.pageviews},
-      {"Sessions", o.sessions},
+      {"Visits", o.sessions},
       {"Bounce rate", percent(o.bounce_rate)},
-      {"Average visit", duration(o.avg_session_seconds)}
+      {"Avg. visit", duration(o.avg_session_seconds)}
     ]
   end
 
@@ -159,7 +159,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
       |> fun.(limit: @top)
       |> Enum.map(&[to_string(&1.label || "—"), &1.pageviews, &1.visitors])
 
-    %{columns: [label, "Views", "Visitors"], rows: rows}
+    %{columns: [label, "Page views", "Visitors"], rows: rows}
   end
 
   defp percent(nil), do: "—"
