@@ -274,13 +274,16 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
         </div>
       </div>
 
-      <%!-- Read from the report rollups, which have no level: the period
-           applies, the level buttons do not. --%>
+      <%!-- Read from the report rollups, which know nothing of profiles: the
+           period applies, the level buttons, the group view and the
+           narrowing filters do not. --%>
       <.automated_card
         id="bots-automated"
         automated={@automated}
         note={
-          gettext("Every level: the visits the bot rules took out of the reports in this period.")
+          gettext(
+            "Follows the period only, not the other choices on this page: every visit the bot rules took out of the reports."
+          )
         }
       />
 

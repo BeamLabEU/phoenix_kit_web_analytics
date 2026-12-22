@@ -244,10 +244,10 @@ paths and referring sites only, marked as business data.
 | Last 7 days: visitors, page views, visits, bounce rate, average visit | key/values | hourly |
 | Visitors per day, page views per day (30 days) | series | hourly |
 | Top pages, top referrers (7 days, 10 rows) | table | hourly |
-| **Reports** — the Overview for any period, while someone looks at it | report | on request |
+| **Web Analytics reports** — the Overview for any period, while someone looks at it | report | on request |
 
 The numbers are the ones the site's own Overview shows, with the same
-exclusions. A console with this module installed draws the Reports item with
+exclusions. A console with this module installed draws the Web Analytics reports item with
 the Overview's own components; one without it draws a short plain summary.
 The console's period is untrusted input: only a known period, two dates
 (clamped as the Overview's URL is, and at most two years apart) and the two

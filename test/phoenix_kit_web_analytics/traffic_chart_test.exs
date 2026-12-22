@@ -38,16 +38,18 @@ defmodule PhoenixKitWebAnalytics.TrafficChartTest do
     assert doc |> LazyHTML.query("#web-analytics-trend[role=group]") |> Enum.count() == 1
     assert doc |> LazyHTML.query("[role=img]") |> Enum.empty?()
 
-    points = LazyHTML.query(doc, "[role=list] > [role=listitem][tabindex='0']")
+    points = LazyHTML.query(doc, "[role=list] > [role=listitem]")
     assert Enum.count(points) == 2
+    # Tab skips the empty day; the day with traffic is a stop.
+    assert doc |> LazyHTML.query("[role=listitem][tabindex='0']") |> Enum.count() == 1
 
     assert LazyHTML.attribute(points, "aria-label") == [
              "2026-12-01: 0 page views",
              "2026-12-02: 13 page views"
            ]
 
-    # The figure shows on focus as on hover.
-    assert html =~ "group-focus:block"
+    # The figure shows on keyboard focus as on hover (a tap is a hover on a touch screen).
+    assert html =~ "group-focus-visible:block"
   end
 
   test "the chart is named after the figure it draws" do

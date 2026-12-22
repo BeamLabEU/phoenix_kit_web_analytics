@@ -348,9 +348,10 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   its bar. Only every few buckets are labelled (at most about seven), which
   keeps a month of days readable on a phone. Hovering anywhere over a
   column, an empty day included, shows its exact date and count at once (a
-  CSS hover, no JavaScript). Each column is also a focusable list item named
-  with its date and count, so a keyboard (Tab), a tap and a screen reader
-  reach the same figures; the axis labels are hidden from screen readers.
+  CSS hover, no JavaScript). Each column is also a list item named with its
+  date and count, and a day with traffic is a Tab stop that shows its figure
+  on keyboard focus, so a keyboard and a screen reader reach the same
+  figures; the axis labels are hidden from screen readers.
 
   Not core's `bar_chart`: its per-bar SVG `<title>` shows only after the
   browser's tooltip delay and only over a bar, never over an empty day.
@@ -426,25 +427,28 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           >
           </div>
           <%!-- One column per bucket, the whole height, so hovering anywhere above a day
-               (even an empty one) shows its figure at once. Focus (Tab, or a tap
-               on a touch screen) shows it too, and each column is named with its
-               date and count for a screen reader. --%>
+               (even an empty one) shows its figure at once; a tap does on a touch
+               screen. Keyboard focus shows it too (`focus-visible`, so a column
+               clicked earlier keeps no second tooltip open beside the hovered
+               one); empty days are skipped by Tab, so
+               a long period is not a hundred stops. Every column is named with
+               its date and count for a screen reader. --%>
           <div class="absolute inset-0 flex items-end" role="list">
             <div
               :for={point <- @data}
               role="listitem"
-              tabindex="0"
+              tabindex={if point.value not in [0, nil], do: "0"}
               aria-label={"#{point.label}: #{format_number(point.value || 0)} #{metric_label(@metric, point.value || 0)}"}
               data-chart-point
-              class="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px outline-none hover:bg-base-200/60 focus:bg-base-200/60 focus-visible:ring-2 focus-visible:ring-primary/60"
+              class="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px outline-none hover:bg-base-200/60 focus-visible:bg-base-200/60 focus-visible:ring-2 focus-visible:ring-primary/60"
             >
               <div
-                class="relative w-full max-w-12 rounded-t bg-primary/70 transition-colors group-hover:bg-primary group-focus:bg-primary"
+                class="relative w-full max-w-12 rounded-t bg-primary/70 transition-colors group-hover:bg-primary group-focus-visible:bg-primary"
                 style={"height: #{bar_percent(point.value, @y_top)}%"}
               >
                 <div
                   aria-hidden="true"
-                  class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral px-2 py-1 text-xs text-neutral-content shadow group-hover:block group-focus:block"
+                  class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral px-2 py-1 text-xs text-neutral-content shadow group-hover:block group-focus-visible:block"
                 >
                   <div class="text-neutral-content/70">{point.label}</div>
                   <div class="font-semibold tabular-nums">
