@@ -445,13 +445,17 @@ defmodule PhoenixKitWebAnalytics do
     |> Map.put_new(:ip, client[:ip])
     |> Map.put_new(:user_agent, client[:user_agent])
     |> Map.put_new(:language, client[:language])
-    |> Map.put_new_lazy(:site, fn -> socket.host_uri && socket.host_uri.host end)
+    |> Map.put_new_lazy(:site, fn -> site_of(socket.host_uri) end)
     |> Map.put_new_lazy(:user_uuid, fn -> Tracking.current_user_uuid(socket.assigns) end)
     |> Map.put_new(:consent, client[:consent])
     |> Map.put_new(:consent_context, client[:consent_context])
   end
 
   defp from_conn(attrs), do: Map.delete(attrs, :conn)
+
+  # `:not_mounted_at_router` for a LiveView rendered inside another page.
+  defp site_of(%URI{host: host}), do: host
+  defp site_of(_), do: nil
 
   # A browser asking not to be tracked is left alone here as it is by the
   # plug, while `web_analytics_respect_dnt` is on: nothing is handed to the
