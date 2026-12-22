@@ -310,6 +310,13 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
       assert has_element?(view, "#bots-automated-names", "Googlebot")
       # Declared bots aren't kept by default: the page says they aren't counted.
       assert has_element?(view, "#bots-automated-dropped")
+
+      # The card reads the report rollups, which have no level: it says so,
+      # and a level link leaves it as it was.
+      assert has_element?(view, "#bots-automated-note", "Every level")
+      {:ok, view, _html} = live(conn, @base <> "/bots?level=likely")
+      assert has_element?(view, "#bots-automated-visits", "2 visits")
+      assert has_element?(view, "#bots-automated-note", "Every level")
     end
 
     test "Technology names the bots when the Bots switch is on", %{conn: conn} do

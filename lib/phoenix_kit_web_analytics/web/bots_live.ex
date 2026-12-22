@@ -274,7 +274,15 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
         </div>
       </div>
 
-      <.automated_card id="bots-automated" automated={@automated} />
+      <%!-- Read from the report rollups, which have no level: the period
+           applies, the level buttons do not. --%>
+      <.automated_card
+        id="bots-automated"
+        automated={@automated}
+        note={
+          gettext("Every level: the visits the bot rules took out of the reports in this period.")
+        }
+      />
 
       <.empty_state
         :if={@total == 0}
