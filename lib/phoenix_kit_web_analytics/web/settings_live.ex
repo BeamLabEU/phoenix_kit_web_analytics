@@ -197,6 +197,18 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     {:noreply, socket}
   end
 
+  # How far the daily rollup has got, and whether it lags: the passes re-roll the last two
+  # days anyway, so anything older than that still waiting means a pass keeps failing.
+  defp rollup_status do
+    yesterday = Date.add(Date.utc_today(), -1)
+
+    case PhoenixKitWebAnalytics.Retention.rolled_through() do
+      {:ok, nil} -> %{through: nil, lag: nil}
+      {:ok, date} -> %{through: date, lag: max(Date.diff(yesterday, date), 0)}
+      :error -> %{through: :error, lag: nil}
+    end
+  end
+
   defp load(socket) do
     keys = Config.setting_keys()
 
@@ -219,6 +231,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     |> assign(:track_api_paths, Config.track_api_paths_raw())
     |> assign(:rate_limit_rules, map_size(RateLimit.rules()))
     |> assign(:retention_days, Config.retention_days())
+    |> assign(:rollup, rollup_status())
     |> assign(:recording_retention_days, Config.recording_retention_days())
     |> assign(:storage, Reports.storage_stats())
     |> assign(:profiles, Profiles.count())
@@ -1288,6 +1301,32 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
             {gettext("Remove stored data")}
           </button>
         </form>
+
+        <p
+          id="rollup-status"
+          class={[
+            "mt-4 text-sm",
+            if(is_integer(@rollup.lag) and @rollup.lag > 2,
+              do: "text-warning",
+              else: "text-base-content/70"
+            )
+          ]}
+        >
+          <%= case @rollup.through do %>
+            <% nil -> %>
+              {gettext("No day has been rolled up yet.")}
+            <% :error -> %>
+              {gettext("How far the daily rollup has got can't be read right now.")}
+            <% date -> %>
+              {gettext("Rolled up through %{date}.", date: Date.to_iso8601(date))}
+              <span :if={@rollup.lag > 2}>
+                {gettext(
+                  "That is %{days} days behind: a rollup pass keeps failing (see the log). Reports for days past the raw-event retention are missing until it catches up.",
+                  days: @rollup.lag
+                )}
+              </span>
+          <% end %>
+        </p>
 
         <div class="mt-4 flex flex-wrap gap-2">
           <button

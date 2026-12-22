@@ -84,6 +84,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   @stat_fields ~w(pageviews visitors events exits engaged_ms_sum engaged_count scroll_sum
                   scroll_count duration_ms_sum duration_count)a
   @watermark_key "web_analytics_rolled_through"
+  @rollup_timeout :timer.minutes(10)
 
   @doc false
   def start_link(opts \\ []) do
@@ -220,7 +221,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: not e.is_bot and e.traffic_flags == 0
       )
 
-    totals = day |> Dimensions.totals() |> repo().all() |> Map.new(&{&1.site, &1})
+    totals = day |> Dimensions.totals() |> repo().all(slow()) |> Map.new(&{&1.site, &1})
 
     sites = sites_with_events(from, to)
     emptied = Enum.reject(sites, &Map.has_key?(totals, &1))
@@ -248,7 +249,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
       Enum.flat_map(Dimensions.names(), fn dimension ->
         day
         |> Dimensions.aggregate(dimension, limit: @max_dim_rows)
-        |> repo().all()
+        |> repo().all(slow())
         |> Enum.reject(&(is_nil(&1.value) or (&1.hits == 0 and &1.exits == 0)))
         |> Enum.map(&dim_row(&1, date, dimension, now))
       end)
@@ -259,19 +260,22 @@ defmodule PhoenixKitWebAnalytics.Retention do
     # failure can't leave it looking rolled up while its raw rows become
     # eligible for pruning.
     result =
-      repo().transaction(fn ->
-        Enum.each(stats, &upsert_or_rollback/1)
+      repo().transaction(
+        fn ->
+          Enum.each(stats, &upsert_or_rollback/1)
 
-        drop_stats(date, emptied)
+          drop_stats(date, emptied)
 
-        # As with the totals, replace only sites whose raw events remain.
-        # A pruned site's breakdowns cannot be reconstructed.
-        from(d in DailyDim, where: d.date == ^date and d.site in ^sites) |> repo().delete_all()
+          # As with the totals, replace only sites whose raw events remain.
+          # A pruned site's breakdowns cannot be reconstructed.
+          from(d in DailyDim, where: d.date == ^date and d.site in ^sites) |> repo().delete_all()
 
-        insert_chunked(DailyDim, dims)
+          insert_chunked(DailyDim, dims)
 
-        replace_bots(date, sites, bots)
-      end)
+          replace_bots(date, sites, bots)
+        end,
+        slow()
+      )
 
     case result do
       {:ok, _} ->
@@ -296,7 +300,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
       distinct: true,
       select: fragment("COALESCE(?, '')", e.site)
     )
-    |> repo().all()
+    |> repo().all(slow())
   end
 
   defp drop_stats(_date, []), do: :ok
@@ -330,7 +334,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: e.traffic_flags == 0
       )
 
-    (repo().all(Dimensions.bots(day)) ++ repo().all(Dimensions.bots_total(day)))
+    (repo().all(Dimensions.bots(day), slow()) ++ repo().all(Dimensions.bots_total(day), slow()))
     |> Enum.map(&bot_row(&1, date, now))
   end
 
@@ -351,6 +355,17 @@ defmodule PhoenixKitWebAnalytics.Retention do
     row
     |> Map.merge(%{uuid: UUIDv7.generate(), date: date, inserted_at: now})
     |> Map.new(fn {key, value} -> {key, to_integer_if_decimal(value)} end)
+  end
+
+  # One day's rollup reads the whole day of raw events: a bot-spike day can take
+  # minutes, far past the repo's default 15 s, and a day that always times out
+  # would stop the watermark there for good. `config :phoenix_kit_web_analytics,
+  # rollup_timeout:` (ms, default 10 minutes).
+  defp slow do
+    case Application.get_env(:phoenix_kit_web_analytics, :rollup_timeout, @rollup_timeout) do
+      ms when is_integer(ms) and ms > 0 -> [timeout: ms]
+      _ -> [timeout: @rollup_timeout]
+    end
   end
 
   defp to_integer_if_decimal(%Decimal{} = value), do: Decimal.to_integer(Decimal.round(value))
@@ -564,11 +579,11 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: not e.is_bot and e.traffic_flags == 0
       )
       |> Dimensions.totals()
-      |> repo().all()
+      |> repo().all(slow())
       |> Map.new(&{&1.site, &1})
 
     from(s in DailyStat, where: s.date == ^date)
-    |> repo().all()
+    |> repo().all(slow())
     |> Enum.any?(fn stored ->
       remaining = Map.get(raw, stored.site, %{})
       Enum.any?(@compared, &(Map.get(remaining, &1, 0) < Map.fetch!(stored, &1)))
@@ -631,7 +646,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         seconds: sum(s.seconds)
       }
     )
-    |> repo().all()
+    |> repo().all(slow())
     |> Map.new(fn row ->
       {row.site, %{sessions: row.sessions, bounces: row.bounces, seconds: to_number(row.seconds)}}
     end)
