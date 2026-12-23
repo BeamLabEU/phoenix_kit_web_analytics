@@ -704,7 +704,7 @@ defmodule PhoenixKitWebAnalytics.RateLimit do
     if json?(conn, Map.get(opts, :format, :auto)) do
       conn
       |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(status, Jason.encode!(json))
+      |> Plug.Conn.send_resp(status, JSON.encode!(json))
     else
       conn
       |> Plug.Conn.put_resp_content_type("text/html")

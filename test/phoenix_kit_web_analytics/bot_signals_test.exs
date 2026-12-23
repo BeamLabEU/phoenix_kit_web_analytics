@@ -122,7 +122,7 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       conn
       |> put_req_header("user-agent", @chrome)
       |> put_req_header("content-type", "text/plain")
-      |> post("/phoenix-kit/analytics/event", Jason.encode!(%{"e" => "automation"}))
+      |> post("/phoenix-kit/analytics/event", JSON.encode!(%{"e" => "automation"}))
 
       assert reasons() == [{true, "webdriver"}]
 
@@ -138,7 +138,7 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       conn
       |> put_req_header("user-agent", @chrome)
       |> put_req_header("content-type", "text/plain")
-      |> post("/phoenix-kit/analytics/event", Jason.encode!(%{"e" => "automation"}))
+      |> post("/phoenix-kit/analytics/event", JSON.encode!(%{"e" => "automation"}))
 
       assert reasons() == [{false, nil}]
     end

@@ -32,7 +32,7 @@ defmodule PhoenixKitWebAnalytics.RecordingsTest do
     conn
     |> browser()
     |> put_req_header("content-type", "text/plain")
-    |> post(@path, Jason.encode!(payload))
+    |> post(@path, JSON.encode!(payload))
   end
 
   describe "with recording off (the default)" do
