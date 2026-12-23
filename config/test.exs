@@ -52,7 +52,7 @@ config :phoenix_kit_web_analytics, presence_supersede_ms: 0
 # Reports read fresh data in tests (no 30 s cache).
 config :phoenix_kit_web_analytics, report_cache_ms: 0
 
-config :phoenix, :json_library, Jason
+config :phoenix, :json_library, JSON
 
 config :logger, level: :warning
 

@@ -296,7 +296,7 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
   defp params_empty?(params), do: params |> Map.drop(["_format"]) |> map_size() == 0
 
   defp decode(body) do
-    case Jason.decode(body) do
+    case JSON.decode(body) do
       {:ok, %{} = map} -> map
       _ -> %{}
     end

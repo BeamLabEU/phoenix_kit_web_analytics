@@ -93,7 +93,7 @@ defmodule PhoenixKitWebAnalytics.RateLimitTest do
       denied = request("/bank/_api/ai/search", opts)
 
       assert header(denied, "content-type") =~ "application/json"
-      assert %{"error" => "rate_limited", "retry_after" => n} = Jason.decode!(denied.resp_body)
+      assert %{"error" => "rate_limited", "retry_after" => n} = JSON.decode!(denied.resp_body)
       assert is_integer(n) and n >= 1
 
       request("/feed", opts, ip: {198, 51, 100, 1}, headers: [{"accept", "application/json"}])

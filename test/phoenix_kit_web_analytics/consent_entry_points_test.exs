@@ -277,7 +277,7 @@ defmodule PhoenixKitWebAnalytics.ConsentEntryPointsTest do
       conn
       |> browser()
       |> put_req_header("content-type", "text/plain")
-      |> post(@beacon_path, Jason.encode!(%{"e" => "automation"}))
+      |> post(@beacon_path, JSON.encode!(%{"e" => "automation"}))
     end
 
     defp flagged, do: Repo.all(from(e in Event, select: {e.is_bot, e.metadata["bot"]}))
@@ -393,7 +393,7 @@ defmodule PhoenixKitWebAnalytics.ConsentEntryPointsTest do
         conn
         |> put_req_header("user-agent", "#{@chrome} Variant/#{i}")
         |> put_req_header("content-type", "text/plain")
-        |> post(@beacon_path, Jason.encode!(%{"e" => "signals", "s" => @device}))
+        |> post(@beacon_path, JSON.encode!(%{"e" => "signals", "s" => @device}))
       end
 
       assert Repo.aggregate(VisitorProfile, :count) == 30

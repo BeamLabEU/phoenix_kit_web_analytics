@@ -10,7 +10,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleReportTest do
 
   alias PhoenixKitWebAnalytics.ConsoleReport
 
-  defp over_the_wire(answer), do: answer |> Jason.encode!() |> Jason.decode!()
+  defp over_the_wire(answer), do: answer |> JSON.encode!() |> JSON.decode!()
 
   test "today's traffic, answered as JSON and read back" do
     session = Ecto.UUID.generate()

@@ -145,7 +145,7 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
             %{"n" => "", "p" => "/checkout"},
             %{"e" => "event", "p" => "/checkout"}
           ] do
-        assert beacon_text(conn, Jason.encode!(payload)).status == 204
+        assert beacon_text(conn, JSON.encode!(payload)).status == 204
       end
 
       assert events() == []
@@ -153,7 +153,7 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
   end
 
   defp oversized_body do
-    Jason.encode!(%{
+    JSON.encode!(%{
       "e" => "event",
       "n" => "oversized",
       "p" => "/big",
@@ -388,7 +388,7 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
       conn =
         conn
         |> browser()
-        |> beacon_text(Jason.encode!(%{"e" => "signals", "s" => Map.put(@device, "junk", 1)}))
+        |> beacon_text(JSON.encode!(%{"e" => "signals", "s" => Map.put(@device, "junk", 1)}))
 
       assert conn.status == 204
       assert events() == []
@@ -402,7 +402,7 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
     test "a report is dropped while the setting is off, or from an opted-out visitor", %{
       conn: conn
     } do
-      body = Jason.encode!(%{"e" => "signals", "s" => @device})
+      body = JSON.encode!(%{"e" => "signals", "s" => @device})
 
       enable_tracking(%{"web_analytics_client_script" => "true"})
       assert (conn |> browser() |> beacon_text(body)).status == 204
@@ -421,7 +421,7 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
             %{"e" => "signals", "s" => "x"},
             %{"e" => "signals", "s" => %{"junk" => 1}}
           ] do
-        assert (conn |> browser() |> beacon_text(Jason.encode!(payload))).status == 204
+        assert (conn |> browser() |> beacon_text(JSON.encode!(payload))).status == 204
       end
 
       assert Repo.aggregate(VisitorProfile, :count) == 0

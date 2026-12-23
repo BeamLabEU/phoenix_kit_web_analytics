@@ -686,7 +686,7 @@ defmodule PhoenixKitWebAnalytics.ConsentCollectionTest do
     defp report(conn) do
       conn
       |> put_req_header("content-type", "text/plain")
-      |> post(@beacon_path, Jason.encode!(%{"e" => "signals", "s" => @device}))
+      |> post(@beacon_path, JSON.encode!(%{"e" => "signals", "s" => @device}))
     end
 
     test "the script is not told to measure until the visitor agrees", %{conn: conn} do
