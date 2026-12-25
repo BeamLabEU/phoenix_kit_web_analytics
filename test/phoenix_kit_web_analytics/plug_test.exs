@@ -672,6 +672,23 @@ defmodule PhoenixKitWebAnalytics.PlugIntegrationTest do
       assert ["/", "/blog/post"] = Event |> Repo.all() |> Enum.map(& &1.path) |> Enum.sort()
     end
 
+    test "a copy declares the client script only for the requests in its scope" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+
+      # The blog's copy says its pages load the script; the rest of the site
+      # is another copy's, which says nothing of the kind.
+      for path <- ["/about", "/blog/post"] do
+        path
+        |> request()
+        |> through([[include_paths: ["/blog/*"], client_script: true], []])
+        |> send_html()
+      end
+
+      marks = Map.new(Repo.all(Event), &{&1.path, &1.metadata})
+      assert marks["/blog/post"] == %{"js" => true}
+      assert marks["/about"] == %{}
+    end
+
     test "an unknown :api value is refused at compile time" do
       assert_raise ArgumentError, fn -> TrackingPlug.init(api: :yes) end
     end

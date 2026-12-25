@@ -269,7 +269,7 @@ defmodule PhoenixKitWebAnalytics.Plug do
   end
 
   defp note_client_script(conn, opts) do
-    if Keyword.get(opts, :client_script, false) == true,
+    if Keyword.get(opts, :client_script, false) == true and not outside_scope?(conn, opts),
       do: put_private(conn, @script_key, true),
       else: conn
   end
@@ -288,9 +288,10 @@ defmodule PhoenixKitWebAnalytics.Plug do
     # A later copy still writes the session notes (opt-out, consent), which
     # need the session an endpoint-level plug runs before.
     #
-    # `client_script: true` is noted on the conn by any copy that has it: the
-    # page view is built when the response goes out, so the pipeline's copy can
-    # declare it for a page the endpoint's copy counts.
+    # `client_script: true` is noted on the conn by any copy that has it and
+    # is for this request: the page view is built when the response goes out,
+    # so the pipeline's copy can declare it for a page the endpoint's copy
+    # counts. A copy the request is outside the scope of says nothing about it.
     conn = note_client_script(conn, opts)
 
     cond do
