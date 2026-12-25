@@ -62,8 +62,8 @@ can't, stays optional, and never writes a cookie or storage.
   denials only in `Ring` + telemetry, never the DB. Never uses a bot score.
 - `web/{track_controller,beacon_payload,beacon}.ex` — the public endpoint for
   the client script, beacon and pixel. `BeaconPayload` is the trust boundary.
-  The client script's clicks, scroll and exits are capped per visitor and per
-  address a minute (`Config.client_hits_per_minute/0`, `BotSignals.count/2`).
+  The client script's clicks, scroll and exits, and custom events, are capped
+  per visitor and per address a minute (`Config.client_hits_per_minute/0`, `BotSignals.count/2`).
   The plug marks a page whose client script has nothing to ask (no
   recording, no device measurements) with a `Server-Timing:
   pk-analytics;desc="quiet"` entry, and the script then skips
@@ -192,9 +192,10 @@ can't, stays optional, and never writes a cookie or storage.
   click identifier, country only, `metadata["anon"]`, no `"lv"` / `"js"`
   (so it is never judged no-JS), no profile, no new-visitor alert. A new identifying
   hit key must be dropped there.
-- **`track_event/2` / `track_pageview/1` take `conn:`** and then follow the
-  visitor's answer; without it (and without `:consent`) the hit is the
-  host's own call.
+- **`track_event/2` / `track_pageview/1` take `conn:`** (`track_event/2` also
+  `socket:`, read from `LiveHook`'s assigns; nothing is stored when the hook
+  didn't run on that socket) and then follow the visitor's answer; without
+  either (and without `:consent`) the hit is the host's own call.
 - **A per-visitor rate limit is not a limit**: the visitor ID includes the
   User-Agent. Anything a public endpoint counts per visitor is also counted
   per address (`:signals_address`, `:recording_address`).

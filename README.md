@@ -200,10 +200,10 @@ The client script ships through the module's `js_sources/0`, so a host set up
 by `mix phoenix_kit.install` loads it with no change; switch **Accept the
 client script** on in Settings to have its reports stored.
 
-Its endpoint is public. Clicks, scroll reports and exits are held to 60 a
-minute per visitor and 360 per address (`config :phoenix_kit_web_analytics,
-client_hits_per_minute: n`, `0` to turn it off); custom events are not
-limited, so put a rate limit in front of the endpoint if you accept them.
+Its endpoint is public. Clicks, scroll reports, exits and custom events
+together are held to 60 a minute per visitor and 360 per address (`config
+:phoenix_kit_web_analytics, client_hits_per_minute: n`, `0` to turn it off);
+more are dropped.
 The script asks the server once per page whether to record it or measure the
 device — unless the page's own response carries the plug's
 `Server-Timing: pk-analytics;desc="quiet"` entry (neither is switched on),
@@ -273,8 +273,20 @@ the visitor's answer under the [consent rules](#when-it-is-collected-consent):
 PhoenixKitWebAnalytics.track_event("order.placed", %{conn: conn, path: "/checkout"})
 ```
 
-`track_pageview/1` takes `:conn` the same way. **A hit with neither `:conn`
-nor `:consent` is stored on your word** — the module asks nothing of the
+In a LiveView (a `handle_event`, say) pass the socket: the event takes what
+`PhoenixKitWebAnalytics.LiveHook` read when the page connected, the page's
+host and current path, and the signed-in user:
+
+```elixir
+PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket})
+```
+
+On a socket the hook did not run on, the event is not stored. That includes a
+LiveComponent's socket and a nested LiveView's, so track from the page's own
+LiveView.
+
+`track_pageview/1` takes `:conn` the same way. **A hit with neither `:conn`,
+`:socket` nor `:consent` is stored on your word** — the module asks nothing of the
 visitor for it. Passing `:ip` or `:user_agent` by hand while a rule waits for
 an answer stores an event and a profile for a visitor who may have refused.
 
@@ -887,6 +899,10 @@ config :phoenix_kit_web_analytics, bot_pageviews_per_minute: 30
 # hidden before it counts as a second tab (ms).
 config :phoenix_kit_web_analytics, presence_reconnect_grace_ms: 10_000
 config :phoenix_kit_web_analytics, presence_supersede_ms: 30_000
+
+# The hourly rollup and prune pass may hold its database connection for an
+# hour; a longer time (ms) here gives it that long.
+config :phoenix_kit_web_analytics, rollup_timeout: 7_200_000
 
 # API requests kept per visitor a minute (four times that per network).
 config :phoenix_kit_web_analytics, api_events_per_minute: 60
