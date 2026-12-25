@@ -199,6 +199,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
 
   # How far the daily rollup has got, and whether it lags: the passes re-roll the last two
   # days anyway, so anything older than that still waiting means a pass keeps failing.
+  # While tracking is off no pass runs at all, so the lag is stated nowhere then.
   defp rollup_status do
     yesterday = Date.add(Date.utc_today(), -1)
 
@@ -478,7 +479,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     case Config.client_hits_per_minute() do
       limit when is_integer(limit) ->
         gettext(
-          "Its endpoint is public: each visitor may send %{limit} clicks, scroll reports and exits a minute, each address %{address}; more are dropped. Custom events are not limited — put a rate limit in front of the endpoint if you need one.",
+          "Its endpoint is public: each visitor may send %{limit} clicks, scroll reports, exits and custom events a minute, each address %{address}; more are dropped.",
           limit: limit,
           address: limit * Config.client_hits_address_factor()
         )
@@ -1306,7 +1307,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           id="rollup-status"
           class={[
             "mt-4 text-sm",
-            if(is_integer(@rollup.lag) and @rollup.lag > 2,
+            if(@enabled? and is_integer(@rollup.lag) and @rollup.lag > 2,
               do: "text-warning",
               else: "text-base-content/70"
             )
@@ -1319,7 +1320,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               {gettext("How far the daily rollup has got can't be read right now.")}
             <% date -> %>
               {gettext("Rolled up through %{date}.", date: Date.to_iso8601(date))}
-              <span :if={@rollup.lag > 2}>
+              <span :if={@enabled? and @rollup.lag > 2}>
                 {gettext(
                   "That is %{days} days behind: a rollup pass keeps failing (see the log). Reports for days past the raw-event retention are missing until it catches up.",
                   days: @rollup.lag

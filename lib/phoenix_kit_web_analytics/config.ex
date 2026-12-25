@@ -436,7 +436,7 @@ defmodule PhoenixKitWebAnalytics.Config do
 
   @doc """
   The client script's ceiling a minute per visitor for clicks, scroll
-  reports and exits sent to the public event endpoint — `config
+  reports, exits and custom events sent to the public event endpoint — `config
   :phoenix_kit_web_analytics, client_hits_per_minute: n`, #{@default_client_hits_per_minute} by default;
   only `0` or `false` turn it off. Each address may send
   `client_hits_address_factor/0` times as many.

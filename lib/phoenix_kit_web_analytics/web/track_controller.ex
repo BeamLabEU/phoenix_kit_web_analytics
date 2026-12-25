@@ -228,7 +228,10 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
               limit * Config.client_hits_address_factor()
 
         unless room?,
-          do: Logger.debug("[WebAnalytics] dropped a client-script hit: over the per-minute rate")
+          do:
+            Logger.debug(
+              "[WebAnalytics] dropped a client-script hit or custom event: over the per-minute rate"
+            )
 
         room?
 

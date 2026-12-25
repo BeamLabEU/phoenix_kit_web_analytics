@@ -433,6 +433,8 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
     setup do
       start_supervised!(PhoenixKitWebAnalytics.BotSignals)
       enable_tracking(%{"web_analytics_client_script" => "true"})
+      # The ceiling counts per clock minute: a test's posts must share one.
+      await_fresh_minute()
 
       on_exit(fn ->
         Application.delete_env(:phoenix_kit_web_analytics, :client_hits_per_minute)
