@@ -256,6 +256,43 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
     end
   end
 
+  describe "how long a pass may hold its connection" do
+    setup do
+      on_exit(fn -> Application.delete_env(:phoenix_kit_web_analytics, :rollup_timeout) end)
+    end
+
+    # On a checked-out connection the pool times the whole checkout, not each
+    # query, so the deadline has to be on the checkout itself: without it the
+    # repo's default 15 s cuts every pass that has a slow day in it.
+    test "run/0 checks its connection out with the pass's deadline" do
+      repo = PhoenixKitWebAnalytics.Test.Repo
+      task = Task.async(fn -> receive(do: (:go -> Retention.run())) end)
+
+      :erlang.trace_pattern({repo, :checkout, 2}, true, [])
+      :erlang.trace(task.pid, true, [:call])
+      on_exit(fn -> :erlang.trace_pattern({repo, :checkout, 2}, false, []) end)
+
+      send(task.pid, :go)
+      assert %{rolled_up: 0, pruned: 0} = Task.await(task, 30_000)
+
+      assert_received {:trace, _pid, :call, {^repo, :checkout, [_pass, options]}}
+      assert options == Retention.pass_options()
+      assert options[:timeout] >= :timer.hours(1)
+    end
+
+    test "is the hour between passes, or rollup_timeout when that is longer" do
+      assert Retention.pass_options() == [timeout: :timer.hours(1)]
+
+      Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, :timer.hours(3))
+      assert Retention.pass_options() == [timeout: :timer.hours(3)]
+
+      for unusable <- [0, -5, "7200000", nil, :infinity] do
+        Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, unusable)
+        assert Retention.pass_options() == [timeout: :timer.hours(1)]
+      end
+    end
+  end
+
   describe "run/0" do
     test "rolls up and prunes in one pass, and the trend survives the prune" do
       enable_tracking(%{"web_analytics_retention_days" => "10"})

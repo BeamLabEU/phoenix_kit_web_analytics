@@ -104,25 +104,38 @@ defmodule PhoenixKitWebAnalytics.Retention do
     # timer would otherwise re-aggregate the same days side by side. The lock
     # is session-level, so it's taken and released on one checked-out
     # connection; a pass that finds it held skips rather than queueing.
-    repo().checkout(fn ->
-      if try_lock() do
-        try do
-          backfill_session_starts()
-          PhoenixKitWebAnalytics.BotSignals.judge_no_js()
-          PhoenixKitWebAnalytics.Recordings.prune()
-          PhoenixKitWebAnalytics.Profiles.prune()
-          %{rolled_up: rollup_pending_days(), pruned: prune_old_events()}
-        after
-          # Reports (and the cached watermark) re-read what this pass changed
-          # — even when a step failed after others had already changed it.
-          PhoenixKitWebAnalytics.ReportCache.clear()
-          unlock()
-        end
-      else
-        Logger.info("[WebAnalytics] retention pass skipped: another pass is running")
-        %{rolled_up: 0, pruned: 0}
+    #
+    # The checkout carries the pass's deadline: on a checked-out connection
+    # the pool times the whole checkout, not each query, so the repo's default
+    # 15 s here would cut every pass that has a slow day in it.
+    repo().checkout(&locked_pass/0, pass_options())
+  end
+
+  @doc false
+  # How long one pass may hold its connection: the hour between passes (the
+  # next one skips while this one holds the lock), or `rollup_timeout` when
+  # that is set longer.
+  @spec pass_options() :: [timeout: pos_integer()]
+  def pass_options, do: [timeout: max(@interval_ms, Keyword.fetch!(slow(), :timeout))]
+
+  defp locked_pass do
+    if try_lock() do
+      try do
+        backfill_session_starts()
+        PhoenixKitWebAnalytics.BotSignals.judge_no_js()
+        PhoenixKitWebAnalytics.Recordings.prune()
+        PhoenixKitWebAnalytics.Profiles.prune()
+        %{rolled_up: rollup_pending_days(), pruned: prune_old_events()}
+      after
+        # Reports (and the cached watermark) re-read what this pass changed
+        # — even when a step failed after others had already changed it.
+        PhoenixKitWebAnalytics.ReportCache.clear()
+        unlock()
       end
-    end)
+    else
+      Logger.info("[WebAnalytics] retention pass skipped: another pass is running")
+      %{rolled_up: 0, pruned: 0}
+    end
   end
 
   @doc "Asks the running process to do a pass. Returns immediately."
@@ -360,7 +373,9 @@ defmodule PhoenixKitWebAnalytics.Retention do
   # One day's rollup reads the whole day of raw events: a bot-spike day can take
   # minutes, far past the repo's default 15 s, and a day that always times out
   # would stop the watermark there for good. `config :phoenix_kit_web_analytics,
-  # rollup_timeout:` (ms, default 10 minutes).
+  # rollup_timeout:` (ms, default 10 minutes). It bounds a day rolled up on its
+  # own (`rollup_day/2`); inside a pass the checkout's deadline is the one that
+  # counts (`pass_options/0`).
   defp slow do
     case Application.get_env(:phoenix_kit_web_analytics, :rollup_timeout, @rollup_timeout) do
       ms when is_integer(ms) and ms > 0 -> [timeout: ms]
