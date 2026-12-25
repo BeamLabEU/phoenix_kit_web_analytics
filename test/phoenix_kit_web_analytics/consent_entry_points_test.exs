@@ -68,6 +68,28 @@ defmodule PhoenixKitWebAnalytics.ConsentEntryPointsTest do
   end
 
   defp browser(conn), do: put_req_header(conn, "user-agent", @chrome)
+
+  # A LiveView socket as `LiveHook` leaves it: the visitor it read at mount,
+  # and the page it last saw.
+  defp hooked_socket(consent, uri) do
+    client = %{
+      ip: "127.0.0.1",
+      user_agent: @chrome,
+      language: nil,
+      consent: consent,
+      consent_context: nil
+    }
+
+    %Phoenix.LiveView.Socket{
+      assigns: %{
+        __changed__: %{},
+        __phoenix_kit_web_analytics_client: client,
+        __phoenix_kit_web_analytics_state: %{uri: uri}
+      },
+      host_uri: URI.parse("http://www.example.com")
+    }
+  end
+
   defp yes(conn), do: put_req_header(conn, "x-test-consent", "yes")
 
   defp wait_until(fun, attempts \\ 100) do
@@ -599,7 +621,52 @@ defmodule PhoenixKitWebAnalytics.ConsentEntryPointsTest do
       assert [view, event] = events()
       assert event.event_name == "countdown.created"
       assert event.visitor_id == view.visitor_id
+      assert event.session_id == view.session_id
+      assert event.site == view.site
       refute Map.has_key?(Map.from_struct(event), :socket)
+    end
+
+    test "with a socket, the event is on the page the LiveView is showing" do
+      page("/checkout", [{"x-test-consent", "yes"}])
+      socket = hooked_socket(Consent.all(), "http://www.example.com/checkout?step=2")
+
+      PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket})
+      PhoenixKitWebAnalytics.track_event("countdown.shared", %{socket: socket, path: "/share"})
+
+      assert [view, created, shared] = events()
+      assert created.path == "/checkout"
+      assert created.session_id == view.session_id
+      assert shared.path == "/share"
+    end
+
+    test "with a socket, the signed-in user is the event's" do
+      user = UUIDv7.generate()
+      socket = hooked_socket(Consent.all(), nil)
+
+      socket = %{
+        socket
+        | assigns: Map.put(socket.assigns, :phoenix_kit_current_user, %{uuid: user})
+      }
+
+      PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket})
+
+      assert [%Event{user_uuid: ^user, path: "/"}] = events()
+    end
+
+    test "with a socket, nothing is stored for a visitor who has not agreed" do
+      socket = hooked_socket(Consent.none(), "http://www.example.com/checkout")
+
+      assert PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket}) == :ok
+
+      assert events() == []
+      assert Repo.all(VisitorProfile) == []
+    end
+
+    test "with the socket of a LiveView rendered inside another page, the event has no site" do
+      socket = %{hooked_socket(Consent.all(), nil) | host_uri: :not_mounted_at_router}
+
+      assert PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket}) == :ok
+      assert [%Event{event_name: "countdown.created", site: nil}] = events()
     end
 
     test "with a socket the hook didn't run on, nothing is stored" do

@@ -353,9 +353,12 @@ defmodule PhoenixKitWebAnalytics do
 
   It takes the same from what `PhoenixKitWebAnalytics.LiveHook` read when the
   page connected (address, User-Agent, language, the visitor's answer), plus
-  the page's host and the signed-in user, so the event joins the visit. On a
-  socket the hook didn't run on, or before it connects, there is no visitor
-  to join and no answer to respect: the event is not stored.
+  the page's host, its current path (unless you pass `:path`) and the
+  signed-in user, so the event joins the visit. On a socket the hook didn't
+  run on, or before it connects, there is no visitor to join and no answer to
+  respect: the event is not stored. That includes the socket of a
+  LiveComponent and of a LiveView rendered inside another, which hold their
+  own assigns: track from the page's own LiveView.
 
   **A hit with neither `:conn`, `:socket` nor `:consent` is stored as the host's own
   decision.** Nothing is asked of the visitor for it. If you pass `:ip` or
@@ -368,7 +371,7 @@ defmodule PhoenixKitWebAnalytics do
   def track_event(name, attrs \\ %{}) when is_binary(name) do
     attrs
     |> Map.merge(%{event_type: "event", event_name: name})
-    |> Map.put_new(:path, "/")
+    |> Map.put_new_lazy(:path, fn -> live_path(attrs) end)
     |> track()
   end
 
@@ -453,6 +456,10 @@ defmodule PhoenixKitWebAnalytics do
 
   defp from_conn(attrs), do: Map.delete(attrs, :conn)
 
+  # The page a LiveView is on, for an event raised from it without a `:path`.
+  defp live_path(%{socket: %Phoenix.LiveView.Socket{} = socket}), do: LiveHook.path(socket) || "/"
+  defp live_path(_attrs), do: "/"
+
   # `:not_mounted_at_router` for a LiveView rendered inside another page.
   defp site_of(%URI{host: host}), do: host
   defp site_of(_), do: nil
@@ -471,8 +478,16 @@ defmodule PhoenixKitWebAnalytics do
   # respect, so nothing is stored.
   defp track(%{socket: %Phoenix.LiveView.Socket{} = socket} = attrs) do
     case LiveHook.visitor(socket) do
-      nil -> :ok
-      _client -> attrs |> from_conn() |> Collector.track_async()
+      nil ->
+        Logger.debug(
+          "[WebAnalytics] #{inspect(attrs[:event_name])} not stored: " <>
+            "the LiveHook read no visitor on this socket"
+        )
+
+        :ok
+
+      _client ->
+        attrs |> from_conn() |> Collector.track_async()
     end
   end
 

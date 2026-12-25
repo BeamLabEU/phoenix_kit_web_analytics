@@ -565,6 +565,18 @@ defmodule PhoenixKitWebAnalytics.LiveHook do
   @spec visitor(Phoenix.LiveView.Socket.t()) :: map() | nil
   def visitor(%Phoenix.LiveView.Socket{assigns: assigns}), do: assigns[@client_key]
 
+  @doc """
+  The path of the page a LiveView is on, as the hook last saw it. `nil` when
+  the hook didn't run on this socket, and before its first `handle_params`.
+  """
+  @spec path(Phoenix.LiveView.Socket.t()) :: String.t() | nil
+  def path(%Phoenix.LiveView.Socket{assigns: assigns}) do
+    case assigns[@state_key] do
+      %{uri: uri} when is_binary(uri) -> URI.parse(uri).path
+      _ -> nil
+    end
+  end
+
   # ── connection facts ──────────────────────────────────────────────────────
 
   defp opted_out?(session) when is_map(session), do: session[Tracking.dnt_session_key()] == true
