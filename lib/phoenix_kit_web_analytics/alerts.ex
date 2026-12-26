@@ -349,10 +349,8 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
   defp maybe_alert(_event, _new?, _config), do: :ok
 
-  defp matching_pattern(name, patterns) when is_list(patterns),
+  defp matching_pattern(name, patterns),
     do: Enum.find(patterns, &Config.excluded?(name, [&1]))
-
-  defp matching_pattern(_name, _patterns), do: nil
 
   # An exact pattern is the event's own name, typed by the operator; a
   # wildcard one names only the pattern, since the rest came from the client.
