@@ -126,6 +126,21 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
       assert Enum.any?(events(), &(&1.event_name == "justright"))
     end
 
+    # Found in review: without a Content-Length (chunked, HTTP/2) a parsed
+    # JSON body passed whatever its size.
+    test "a parsed JSON body with no length declared is measured as parsed", %{conn: conn} do
+      conn =
+        post(conn, @beacon_path, %{
+          "n" => "chunked",
+          "p" => "/pricing",
+          "junk" => String.duplicate("x", 40_000)
+        })
+
+      assert conn.status == 204
+      assert get_req_header(conn, "content-length") == []
+      refute Enum.any?(events(), &(&1.event_name == "chunked"))
+    end
+
     # Regression: an empty or undecodable body used to fall back to params %{},
     # which BeaconPayload.kind/1 reads as a page view — junk POSTs counted as
     # views of "/".

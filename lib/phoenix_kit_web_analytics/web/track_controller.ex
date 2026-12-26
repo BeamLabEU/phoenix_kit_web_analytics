@@ -271,7 +271,9 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
   # The size limits hold for every content type. A JSON body is parsed by the
   # host endpoint's `Plug.Parsers` long before this (whose own limit is
   # megabytes), so a declared length over the cap is dropped here too, before
-  # anything is validated or inspected.
+  # anything is validated or inspected. A parsed body that declared no length
+  # (chunked, or HTTP/2 without the header) is measured as parsed instead;
+  # the decoded terms run a little larger than the JSON, hence the margin.
   defp with_body_params(conn, params, max \\ @max_body) do
     cond do
       too_large?(conn, max) ->
@@ -284,9 +286,16 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
           {:error, _reason} -> {conn, %{}}
         end
 
+      parsed_too_large?(conn, params, max) ->
+        {conn, %{}}
+
       true ->
         {conn, params}
     end
+  end
+
+  defp parsed_too_large?(conn, params, max) do
+    get_req_header(conn, "content-length") == [] and :erlang.external_size(params) > max * 2
   end
 
   defp too_large?(conn, max) do
