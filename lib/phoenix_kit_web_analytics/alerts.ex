@@ -58,6 +58,7 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
   import Ecto.Query
 
+  alias PhoenixKit.Activity.Entry
   alias PhoenixKit.Admin.Events
   alias PhoenixKit.Settings
   alias PhoenixKit.Users.Auth.User
@@ -499,7 +500,8 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
       already_sent? =
         repo.exists?(
-          from(a in "phoenix_kit_activities",
+          # Through core's schema, which carries the install's prefix.
+          from(a in Entry,
             where:
               a.action == ^@signup_action and
                 a.resource_uuid == type(^user_uuid, Ecto.UUID)
