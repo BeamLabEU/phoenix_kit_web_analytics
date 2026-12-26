@@ -799,6 +799,7 @@ defmodule PhoenixKitWebAnalytics.Reports do
         length(hits) == hit_limit -> hits |> List.last() |> elem(1) |> to_utc()
         true -> nil
       end
+
     last_seen = Map.new(page)
 
     rows =
