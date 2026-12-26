@@ -105,11 +105,13 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         <input :if={@from && @period != "all"} type="hidden" name="from" value={@from} />
         <input :if={@to && @period != "all"} type="hidden" name="to" value={@to} />
       <% end %>
+      <%!-- Shown while a site is chosen too, even when the period has only
+           one: a filter that is on stays visible and can be cleared. --%>
       <.select
-        :if={length(@sites) > 1}
+        :if={length(@sites) > 1 or @site not in [nil, ""]}
         name="site"
         value={@site || ""}
-        options={[{gettext("All sites"), ""} | Enum.map(@sites, &{&1, &1})]}
+        options={[{gettext("All sites"), ""} | Enum.map(site_options(@sites, @site), &{&1, &1})]}
         class="select-sm w-auto"
         aria-label={gettext("Site")}
       />
@@ -166,6 +168,9 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
     </form>
     """
   end
+
+  defp site_options(sites, site) when site in [nil, ""], do: sites
+  defp site_options(sites, site), do: if(site in sites, do: sites, else: [site | sites])
 
   @doc """
   "N online" — people on the site now — linking to the Right now page.

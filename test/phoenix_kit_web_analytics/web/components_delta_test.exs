@@ -56,4 +56,24 @@ defmodule PhoenixKitWebAnalytics.Web.ComponentsDeltaTest do
       assert Components.delta_pp(nil, nil) == nil
     end
   end
+
+  # Found in review: the selector was shown only when the window had more
+  # than one site, so a chosen site stayed on, invisible and un-clearable.
+  describe "filter_bar/1's site selector" do
+    import Phoenix.LiveViewTest, only: [render_component: 2]
+
+    defp bar(assigns),
+      do: render_component(&Components.filter_bar/1, Map.merge(%{period: "7d"}, assigns))
+
+    test "is hidden with one site and none chosen" do
+      refute bar(%{sites: ["a.example"]}) =~ ~s(name="site")
+    end
+
+    test "stays while a site is chosen, even when the window has only one" do
+      html = bar(%{sites: ["a.example"], site: "blog.example"})
+
+      assert html =~ ~s(name="site")
+      assert html =~ "blog.example"
+    end
+  end
 end
