@@ -24,13 +24,13 @@ defmodule PhoenixKitWebAnalytics.Config do
   | `web_analytics_track_bots` | `false` | Store hits whose User-Agent looks automated |
   | `web_analytics_detect_bots` | `true` | Also flag bots by behaviour — see `PhoenixKitWebAnalytics.BotSignals` |
   | `web_analytics_respect_dnt` | `true` | Skip requests sending `DNT: 1` |
-  | `web_analytics_exclude_paths` | `/admin*` … | Newline/comma separated path patterns to ignore, in every language (see `excluded?/2`) |
+  | `web_analytics_exclude_paths` | `/admin*` … | Newline/comma separated path patterns to ignore, in every language (see `excluded?/2`); `-` is none |
   | `web_analytics_session_timeout_minutes` | `30` | Inactivity gap that ends a session |
   | `web_analytics_retention_days` | `365` | Age at which raw events are rolled up and deleted |
   | `web_analytics_beacon_enabled` | `false` | Accept hits from the JS beacon / pixel endpoints |
   | `web_analytics_track_interactions` | `true` | Record LiveView events (clicks, submits) as interactions |
-  | `web_analytics_ignore_events` | `validate` | LiveView event names never recorded as interactions |
-  | `web_analytics_event_params` | `tab, view, …` | Event param names whose short values are kept |
+  | `web_analytics_ignore_events` | `validate` | LiveView event names never recorded as interactions (`-` is none) |
+  | `web_analytics_event_params` | `tab, view, …` | Event param names whose short values are kept (`-` is none) |
   | `web_analytics_client_script` | `false` | Accept clicks / scroll / leave from the optional client script |
   | `web_analytics_recording` | `false` | Record pointer movement, clicks, hovers and scrolling (session recordings) |
   | `web_analytics_recording_sample` | `100` | Percent of visitors recorded while recording is on |
@@ -520,7 +520,11 @@ defmodule PhoenixKitWebAnalytics.Config do
   @doc "Raw path-exclusion setting value, for the settings form."
   @spec exclude_paths_raw() :: String.t()
   def exclude_paths_raw do
-    Settings.get_setting(@exclude_paths_key, @default_exclusions) || @default_exclusions
+    case Settings.get_setting(@exclude_paths_key, @default_exclusions) do
+      "-" -> ""
+      nil -> @default_exclusions
+      value -> value
+    end
   rescue
     _ -> @default_exclusions
   catch
@@ -882,7 +886,9 @@ defmodule PhoenixKitWebAnalytics.Config do
 
   defp positive_integer(_value, default), do: default
 
+  # "-" is "none" (the form saves an emptied field so); unset is the default.
   defp parse_exclusions(nil), do: parse_exclusions(@default_exclusions)
+  defp parse_exclusions("-"), do: []
 
   defp parse_exclusions(value) when is_binary(value) do
     value
@@ -896,6 +902,8 @@ defmodule PhoenixKitWebAnalytics.Config do
   # Unset is empty (nothing tracked), unlike the exclusions' default.
   defp parse_patterns(value) when is_binary(value), do: parse_exclusions(value)
   defp parse_patterns(_value), do: []
+
+  defp parse_list("-"), do: []
 
   defp parse_list(value) when is_binary(value) do
     value

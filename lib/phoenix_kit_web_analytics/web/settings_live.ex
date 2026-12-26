@@ -220,11 +220,14 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     |> assign(:consent_source, Consent.source())
     |> assign(:alerts, Alerts.config())
     |> assign(:exclude_paths, Config.exclude_paths_raw())
-    |> assign(:ignore_events, raw(keys.ignore_events, Config.default_ignore_events()))
-    |> assign(:event_params, raw(keys.event_params, Config.default_event_params()))
+    |> assign(
+      :ignore_events,
+      none_field(raw(keys.ignore_events, Config.default_ignore_events()))
+    )
+    |> assign(:event_params, none_field(raw(keys.event_params, Config.default_event_params())))
     |> assign(
       :internal_roles,
-      roles_field(raw(keys.internal_roles, Config.default_internal_roles()))
+      none_field(raw(keys.internal_roles, Config.default_internal_roles()))
     )
     |> assign(:internal_networks, InternalTraffic.network_counts())
     |> assign(:internal_networks_raw, Config.internal_networks_raw())
@@ -248,9 +251,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     BotSignals.live_visits().skipped > 0 or BotSignals.skipping_live_visits?()
   end
 
-  # "-" is how "no staff roles" is stored; the field shows it empty.
-  defp roles_field("-"), do: ""
-  defp roles_field(value), do: value
+  # "-" is how an emptied list with a default (staff roles, exclusions, …) is
+  # stored; the field shows it empty.
+  defp none_field("-"), do: ""
+  defp none_field(value), do: value
 
   defp flag_excluded?(config, name),
     do: TrafficFlags.excluded?(TrafficFlags.bit(name), config.excluded_flags)

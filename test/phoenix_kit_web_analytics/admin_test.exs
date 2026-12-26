@@ -112,9 +112,11 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
       assert row.resource_type == "web_analytics_settings"
     end
 
+    # A list whose unset key is empty; the defaulted lists (exclusions,
+    # ignored events, kept values) save an emptied field as "-" instead.
     test "a blank text field over an unset key is not a change", %{actor: actor} do
-      assert {:ok, []} = Admin.save_settings(%{"exclude_paths" => "   "}, actor_uuid: actor)
-      assert read(@exclude_key) == nil
+      assert {:ok, []} = Admin.save_settings(%{"track_api_paths" => "   "}, actor_uuid: actor)
+      assert read("web_analytics_track_api_paths") == nil
       refute_activity_logged("settings.updated")
     end
 
@@ -279,6 +281,30 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
       assert read("web_analytics_internal_roles") == "-"
       # Saving the empty field again is no change.
       assert {:ok, []} = Admin.save_settings(%{"internal_roles" => ""})
+    end
+
+    # Found in review: emptying these saved nothing (or NULL), and the
+    # defaults came back.
+    test "an emptied list with a default means none, not the default" do
+      enable_tracking()
+
+      assert {:ok, changed} =
+               Admin.save_settings(%{
+                 "exclude_paths" => "",
+                 "ignore_events" => "",
+                 "event_params" => " "
+               })
+
+      assert Enum.sort(changed) ==
+               ~w(web_analytics_event_params web_analytics_exclude_paths web_analytics_ignore_events)
+
+      clear_settings_cache()
+      config = Config.collection_config()
+      assert config.exclusions == []
+      assert config.ignore_events == []
+      assert config.event_params == []
+      assert Config.exclude_paths_raw() == ""
+      refute Config.excluded?("/admin/users", config.exclusions)
     end
 
     test "out-of-range hours are refused by name" do

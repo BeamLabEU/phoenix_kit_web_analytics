@@ -50,7 +50,9 @@ defmodule PhoenixKitWebAnalytics.Admin do
     rate_limit: Enum.map(Config.rate_limit_modes(), &Atom.to_string/1)
   }
   @alert_booleans [:visitors, :signups, :skip_users]
-  @lists [:exclude_paths, :ignore_events, :event_params, :track_api_paths]
+  @lists [:track_api_paths]
+  # Lists whose unset key is a default: an emptied field saves "-" (none).
+  @defaulted_lists [:exclude_paths, :ignore_events, :event_params]
   @max_setting_length 1000
   @alert_lists [:paths, :events]
   @integers %{
@@ -227,6 +229,7 @@ defmodule PhoenixKitWebAnalytics.Admin do
   defp field_specs(keys, alert_keys) do
     Enum.map(@booleans, &{&1, Map.fetch!(keys, &1), :boolean}) ++
       Enum.map(@lists, &{&1, Map.fetch!(keys, &1), :text}) ++
+      Enum.map(@defaulted_lists, &{&1, Map.fetch!(keys, &1), :roles}) ++
       Enum.map(@integers, fn {field, range} ->
         {field, Map.fetch!(keys, field), {:integer, range}}
       end) ++
@@ -262,8 +265,9 @@ defmodule PhoenixKitWebAnalytics.Admin do
 
   defp cast(:text, _value, _params), do: :error
 
-  # "-" is "no staff roles": an emptied field must not read as "unset",
-  # which is the default (Owner, Admin).
+  # "-" is "none": an emptied field must not read as "unset", which is the
+  # default (staff roles Owner, Admin; the default exclusions, ignored events
+  # and kept event values).
   defp cast(:roles, nil, _params), do: :skip
 
   defp cast(:roles, value, params) when is_binary(value) do
