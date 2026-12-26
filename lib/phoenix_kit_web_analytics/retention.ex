@@ -61,6 +61,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   import Ecto.Query
 
   alias PhoenixKit.Settings
+  alias PhoenixKit.Settings.Setting
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Dimensions
   alias PhoenixKitWebAnalytics.Schemas.DailyBot
@@ -199,7 +200,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   """
   @spec rolled_through() :: {:ok, Date.t() | nil} | :error
   def rolled_through do
-    case Settings.get_setting(@watermark_key, nil) do
+    case read_setting!(@watermark_key) do
       nil -> {:ok, nil}
       value -> {:ok, parse_date(value)}
     end
@@ -400,7 +401,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   """
   @spec backfill_session_starts() :: non_neg_integer()
   def backfill_session_starts do
-    case Settings.get_setting(@backfill_key, nil) do
+    case read_setting!(@backfill_key) do
       "done" ->
         0
 
@@ -767,4 +768,12 @@ defmodule PhoenixKitWebAnalytics.Retention do
   defp to_number(value) when is_number(value), do: value
 
   defp repo, do: PhoenixKit.RepoHelper.repo()
+
+  # The row itself, read so a failure raises: core's get_setting/2 answers
+  # nil for an unreadable store too, which here would read as "nothing rolled
+  # up yet" (or "backfill not started") and send the pass back to the oldest
+  # day.
+  defp read_setting!(key) do
+    repo().one(from(s in Setting, where: s.key == ^key, select: s.value))
+  end
 end

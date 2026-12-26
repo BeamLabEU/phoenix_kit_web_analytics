@@ -385,6 +385,19 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
       assert Retention.rolled_through() == {:ok, nil}
     end
 
+    # Found in review: core's get_setting/2 answers nil for a failed read, so
+    # an unreadable watermark read as "nothing rolled up yet".
+    test "an unreadable watermark is :error, not nil" do
+      # Undone with the test's transaction, and at once after the read.
+      Repo.query!("ALTER TABLE phoenix_kit_settings RENAME TO phoenix_kit_settings_away")
+
+      try do
+        ExUnit.CaptureLog.capture_log(fn -> assert Retention.rolled_through() == :error end)
+      after
+        Repo.query!("ALTER TABLE phoenix_kit_settings_away RENAME TO phoenix_kit_settings")
+      end
+    end
+
     test "reaches yesterday after rollup_pending_days/0" do
       insert_event(%{inserted_at: days_ago(3)})
 
