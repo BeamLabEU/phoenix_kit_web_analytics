@@ -131,6 +131,24 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       assert next.is_bot and next.metadata["bot"] == "webdriver"
     end
 
+    # Found in review: the public report had no rate limit, and each one
+    # started a job rewriting all of the visitor's rows for the day.
+    test "past a few reports a minute from one visitor, no more jobs run" do
+      enable_tracking(%{"web_analytics_track_bots" => "true"})
+      await_fresh_minute()
+
+      {:ok, event} = Collector.track(hit(%{ip: {127, 0, 0, 1}}))
+      client = %{ip: {127, 0, 0, 1}, user_agent: @chrome}
+
+      for _ <- 1..5, do: BotSignals.flag_client(client, "webdriver")
+      assert reasons() == [{true, "webdriver"}]
+
+      insert_event(%{visitor_id: event.visitor_id, inserted_at: DateTime.utc_now()})
+      BotSignals.flag_client(client, "webdriver")
+
+      assert reasons() == [{true, "webdriver"}, {false, nil}]
+    end
+
     test "ignored while the client script is off", %{conn: conn} do
       enable_tracking()
       {:ok, _} = Collector.track(hit(%{ip: {127, 0, 0, 1}}))

@@ -71,6 +71,9 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   # once even when a pass runs late.
   @window_hours 2
   @batch 2_000
+  # The client script's automation report: one per page load.
+  @max_automation_per_minute 5
+  @max_automation_per_address_minute @max_automation_per_minute * 6
 
   # Reports that only a browser running JavaScript sends.
   @js_sources ["live_presence", "live_navigation", "prefetch_connect", "client_script"]
@@ -236,20 +239,20 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   @doc """
   Marks today's events of the visitor behind `client` as a bot's — the
   client script's automation report. Runs off the caller's process.
+
+  The report comes from a public endpoint, so it is counted per visitor and
+  per address first (a page sends it once): past a few a minute no job is
+  started at all.
   """
   @spec flag_client(map(), String.t()) :: :ok
   def flag_client(client, reason) do
-    Collector.run_async(fn ->
-      with salt when is_binary(salt) <- Config.hash_salt() do
-        visitor_id =
-          Visitor.visitor_id(
-            client[:ip],
-            client[:user_agent],
-            salt,
-            nil,
-            Config.visitor_rotation()
-          )
-
+    with salt when is_binary(salt) <- Config.hash_salt(),
+         rotation = Config.visitor_rotation(),
+         visitor_id = Visitor.visitor_id(client[:ip], client[:user_agent], salt, nil, rotation),
+         true <- count(:automation, visitor_id) <= @max_automation_per_minute,
+         address = Visitor.visitor_id(client[:ip], nil, salt, nil, rotation),
+         true <- count(:automation_address, address) <= @max_automation_per_address_minute do
+      Collector.run_async(fn ->
         today = DateTime.new!(Date.utc_today(), ~T[00:00:00], "Etc/UTC")
 
         flag(
@@ -258,8 +261,10 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
         )
 
         Profiles.add_reason([visitor_id], reason)
-      end
-    end)
+      end)
+    end
+
+    :ok
   end
 
   @doc """
@@ -281,8 +286,14 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   end
 
   # The reason goes in metadata, so a flagged visit says why it was.
+  # Rows already flagged for this reason are left alone, so a repeated
+  # report rewrites nothing.
   defp flag(query, reason) do
     query
+    |> where(
+      [e],
+      not e.is_bot or fragment("(?->>'bot') IS DISTINCT FROM ?::text", e.metadata, ^reason)
+    )
     |> update([e],
       set: [
         is_bot: true,
