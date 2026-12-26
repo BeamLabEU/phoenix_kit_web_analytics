@@ -41,6 +41,9 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
      socket
      |> assign(:page_title, gettext("Settings"))
      |> assign(:retention_running?, false)
+     # The admin's own address (connect_info is read in mount only): a
+     # Blocked networks list that covers it is refused at save.
+     |> assign(:actor_ip, PhoenixKitWebAnalytics.Tracking.socket_ip(socket))
      |> assign(:forget_running?, false)
      |> assign(:consent_draft, nil)
      |> assign(:consent_rev, 0)
@@ -49,7 +52,11 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
 
   @impl true
   def handle_event("save", params, socket) do
-    case Admin.save_settings(params, Actor.opts(socket)) do
+    opts =
+      Actor.opts(socket) ++
+        [actor_ip: socket.assigns.actor_ip, loaded: socket.assigns.loaded_settings]
+
+    case Admin.save_settings(params, opts) do
       {:ok, _changed} ->
         {:noreply, socket |> put_flash(:info, gettext("Settings saved.")) |> load()}
 
@@ -214,6 +221,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     keys = Config.setting_keys()
 
     socket
+    |> assign(:loaded_settings, Admin.settings_snapshot())
     |> assign(:enabled?, PhoenixKitWebAnalytics.enabled?())
     |> assign(:config, Config.collection_config())
     |> assign(:consent_draft, nil)
@@ -397,6 +405,12 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
   defp field_label(:rate_limit), do: gettext("Rate limits")
   defp field_label(:blocked_networks), do: gettext("Blocked networks")
 
+  defp field_label(:blocked_networks_self),
+    do:
+      gettext(
+        "Blocked networks (the list covers your own address, so it would block you from this page)"
+      )
+
   defp field_label(:blocked_networks_wide),
     do:
       gettext(
@@ -515,7 +529,8 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           phx-click="toggle_tracking"
           phx-disable-with={gettext("Saving…")}
           data-confirm={
-            @enabled? && gettext(
+            @enabled? &&
+              gettext(
                 "Stop recording visits? Stored data is kept, and no longer pruned at its retention age, until tracking is back on."
               )
           }

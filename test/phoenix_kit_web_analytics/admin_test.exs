@@ -198,6 +198,85 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
     end
   end
 
+  describe "save_settings/2 blocked networks covering the admin" do
+    @blocked_key "web_analytics_blocked_networks_secret"
+
+    test "a list that covers the saving admin's address is refused", %{actor: actor} do
+      params = %{"blocked_networks" => "203.0.113.0/24"}
+
+      assert {:error, [:blocked_networks_self]} =
+               Admin.save_settings(params, actor_uuid: actor, actor_ip: {203, 0, 113, 9})
+
+      assert read(@blocked_key) == nil
+    end
+
+    test "a list that misses it, or an unknown address, saves", %{actor: actor} do
+      params = %{"blocked_networks" => "203.0.113.0/24"}
+
+      assert {:ok, [@blocked_key]} =
+               Admin.save_settings(params, actor_uuid: actor, actor_ip: {198, 51, 100, 7})
+
+      assert read(@blocked_key) == "203.0.113.0/24"
+
+      assert {:ok, _} =
+               Admin.save_settings(%{"blocked_networks" => "198.51.100.0/24"},
+                 actor_uuid: actor,
+                 actor_ip: nil
+               )
+    end
+  end
+
+  describe "save_settings/2 from a stale form (:loaded)" do
+    test "a field another admin changed since load is not put back", %{actor: actor} do
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "90"}, actor_uuid: actor)
+      clear_settings_cache()
+      loaded = Admin.settings_snapshot()
+
+      # Another admin shortens retention after this form was rendered.
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "30"}, actor_uuid: actor)
+      clear_settings_cache()
+
+      # The stale form submits its rendered retention (90) and a real edit.
+      params = %{"retention_days" => "90", "session_timeout" => "45"}
+      assert {:ok, changed} = Admin.save_settings(params, actor_uuid: actor, loaded: loaded)
+
+      assert changed == [@timeout_key]
+      assert read(@retention_key) == "30"
+      assert read(@timeout_key) == "45"
+    end
+
+    test "a field this form changed is still written over a newer value", %{actor: actor} do
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "90"}, actor_uuid: actor)
+      clear_settings_cache()
+      loaded = Admin.settings_snapshot()
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "30"}, actor_uuid: actor)
+      clear_settings_cache()
+
+      assert {:ok, [@retention_key]} =
+               Admin.save_settings(%{"retention_days" => "120"},
+                 actor_uuid: actor,
+                 loaded: loaded
+               )
+
+      assert read(@retention_key) == "120"
+    end
+
+    test "a field unset at load and set since keeps the newer value", %{actor: actor} do
+      clear_settings_cache()
+      loaded = Admin.settings_snapshot()
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "30"}, actor_uuid: actor)
+      clear_settings_cache()
+
+      assert {:ok, []} =
+               Admin.save_settings(%{"retention_days" => "365"},
+                 actor_uuid: actor,
+                 loaded: loaded
+               )
+
+      assert read(@retention_key) == "30"
+    end
+  end
+
   describe "save_settings/2 recording and bot settings" do
     test "are saved, and out-of-range numbers refused by name" do
       assert {:ok, changed} =

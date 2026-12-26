@@ -392,7 +392,14 @@ A refusal is `429` with `retry-after` and `ratelimit-*` headers, JSON for an
 API-looking request and a small HTML page otherwise (`on_deny:` renders
 your own). The internal networks, staff, `localhost` in development and a
 request carrying the bypass token are never limited; **Blocked networks**
-in Settings (`web_analytics_blocked_networks_secret`) are answered `403`.
+in Settings (`web_analytics_blocked_networks_secret`) are answered `403`,
+before any of those exemptions, on every path the plug sees, Settings
+included. So Settings refuses a list that covers the saving admin's own
+address. Locked out anyway (an address that changed, a proxy's network):
+send the bypass token header, or clear the setting row
+(`web_analytics_blocked_networks_secret`) in the database, which the plug
+picks up when the settings cache expires (up to five minutes) or the app
+restarts.
 **Rate limits** in Settings switches between on, log only (count every rule
 and record, never refuse — for tuning) and off. Counters are per node; refusals are kept
 in memory only (the latest 500, on the **Rate limits** page) and emitted as
