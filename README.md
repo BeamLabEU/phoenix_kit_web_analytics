@@ -804,6 +804,12 @@ An hourly background pass:
 One pass runs at a time across all nodes (a database lock), "Run now" in
 Settings included.
 
+The hourly pass runs only while tracking is on. With tracking turned off
+nothing is rolled up or pruned on its own: recordings, profiles and raw events
+stay stored past their retention ages until tracking is turned back on (the
+first pass then prunes everything already past its age), or until "Roll up &
+prune now" in Settings runs a pass by hand.
+
 Reports read finished days from those rollups and only today from raw events,
 so a year's report costs about what a day's does, and pruned days keep their
 breakdowns. Every list pages (visits, pages, open pages, a visit's timeline),

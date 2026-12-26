@@ -515,7 +515,9 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           phx-click="toggle_tracking"
           phx-disable-with={gettext("Saving…")}
           data-confirm={
-            @enabled? && gettext("Stop recording visits? Reports keep what is already stored.")
+            @enabled? && gettext(
+                "Stop recording visits? Stored data is kept, and no longer pruned at its retention age, until tracking is back on."
+              )
           }
           class={["btn btn-sm", if(@enabled?, do: "btn-outline", else: "btn-primary")]}
         >
