@@ -134,6 +134,8 @@ defmodule PhoenixKitWebAnalytics.DataCollection do
     [
       gettext("The pages you view and when"),
       gettext("The site or campaign that brought you here"),
+      # Stored on every counted hit of a visit that arrives with one.
+      gettext("The ad platform's click identifier, when you arrive from an ad"),
       gettext("Your country, and the region and city where they can be told"),
       gettext("Your browser, operating system, device type and language"),
       visitor_id_text(config.visitor_rotation),

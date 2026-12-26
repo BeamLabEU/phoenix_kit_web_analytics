@@ -259,6 +259,16 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
       assert PhoenixKitWebAnalytics.data_collection() == DataCollection.entries()
     end
 
+    # Found in review: the click identifier stored from an ad's link was named
+    # nowhere in what visitors are told.
+    test "the measurement entry names the ad click identifier" do
+      enable_tracking()
+
+      assert "The ad platform's click identifier, when you arrive from an ad" in entry(
+               "web_analytics.measurement"
+             ).data
+    end
+
     test "details are declared only while a setting keeps one, and name only those" do
       enable_tracking()
       assert %{active: false, data: []} = entry("web_analytics.profile")
