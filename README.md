@@ -451,7 +451,8 @@ Stated explicitly, because it's what makes two analytics tools disagree:
 ### What is skipped
 
 Non-`GET` requests, non-2xx responses, anything that isn't `text/html`, paths
-matching the exclusion patterns (`/admin*` by default), visitors sending
+matching the exclusion patterns (by default `/admin`, `/dev`, `/live` and
+`/phoenix`, each with what is under it, and every `/phoenix_kit…` path), visitors sending
 `DNT: 1` or `Sec-GPC: 1` (on every path, LiveView and client script
 included), and bots. All configurable in Settings. Tidewave's development
 re-fetch of a page (an `x-tidewave-diagnostic` header) is never a page view.
@@ -843,7 +844,7 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_respect_dnt` | `true` | Skip visitors sending `DNT` / `Sec-GPC` |
 | `web_analytics_track_bots` | `false` | Record automated traffic |
 | `web_analytics_detect_bots` | `true` | Also spot bots by behaviour (automation flag, speed, no JavaScript) |
-| `web_analytics_exclude_paths` | `/admin*` … | Path patterns to ignore (trailing `*` = prefix; also matched past a leading locale, `/et/admin`) |
+| `web_analytics_exclude_paths` | `/admin`, `/admin/*`, `/dev`, `/dev/*`, `/phoenix`, `/phoenix/*`, `/phoenix_kit*`, `/live`, `/live/*` (until the field is saved) | Path patterns to ignore (trailing `*` = prefix; also matched past a leading locale, `/et/admin`) |
 | `web_analytics_session_timeout_minutes` | `30` | Inactivity gap that ends a session |
 | `web_analytics_retention_days` | `365` | Age at which raw events are rolled up and deleted |
 | `web_analytics_track_interactions` | `true` | Record LiveView events as interactions |

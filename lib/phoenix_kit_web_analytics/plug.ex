@@ -49,7 +49,7 @@ defmodule PhoenixKitWebAnalytics.Plug do
       — except on the API paths below
     * responses that aren't `text/html`, so assets, JSON APIs, and file
       downloads never appear in reports (unless an API path lists them)
-    * paths matching the exclusion patterns in settings (`/admin*` by default)
+    * paths matching the exclusion patterns in settings (`/admin` and `/admin/*` among the defaults)
     * requests sending `DNT: 1` or `Sec-GPC: 1`, when
       `web_analytics_respect_dnt` is on (it is by default)
     * visitors whose answer doesn't allow it, when a

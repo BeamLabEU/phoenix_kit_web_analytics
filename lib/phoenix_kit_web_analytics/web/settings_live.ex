@@ -608,7 +608,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           />
           <p class="-mt-2 text-xs text-base-content/50">
             {gettext(
-              "One pattern per line. A trailing * matches a prefix. A pattern covers the page in every language too: /admin* leaves out /et/admin."
+              "One pattern per line. A trailing * matches a prefix: /admin* also leaves out /administer, so list /admin and /admin/* to cover just that section. A pattern covers the page in every language too: /admin leaves out /et/admin."
             )}
           </p>
 

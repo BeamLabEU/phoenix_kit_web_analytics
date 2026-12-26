@@ -24,7 +24,7 @@ defmodule PhoenixKitWebAnalytics.Config do
   | `web_analytics_track_bots` | `false` | Store hits whose User-Agent looks automated |
   | `web_analytics_detect_bots` | `true` | Also flag bots by behaviour — see `PhoenixKitWebAnalytics.BotSignals` |
   | `web_analytics_respect_dnt` | `true` | Skip requests sending `DNT: 1` |
-  | `web_analytics_exclude_paths` | `/admin*` … | Newline/comma separated path patterns to ignore, in every language (see `excluded?/2`); `-` is none |
+  | `web_analytics_exclude_paths` | `/admin`, `/admin/*` … (`default_exclusions/0`) | Newline/comma separated path patterns to ignore, in every language (see `excluded?/2`); `-` is none |
   | `web_analytics_session_timeout_minutes` | `30` | Inactivity gap that ends a session |
   | `web_analytics_retention_days` | `365` | Age at which raw events are rolled up and deleted |
   | `web_analytics_beacon_enabled` | `false` | Accept hits from the JS beacon / pixel endpoints |
@@ -152,7 +152,11 @@ defmodule PhoenixKitWebAnalytics.Config do
 
   @module_key "web_analytics"
 
-  @default_exclusions "/admin*\n/dev*\n/phoenix*\n/live*"
+  # Each default covers its route and what is under it, not every path that
+  # starts with the same letters: `/admin*` would also leave out `/administer`,
+  # `/dev*` `/developers`, `/live*` `/livestream`. `/phoenix_kit*` (core's
+  # admin prefix) stays a prefix.
+  @default_exclusions "/admin\n/admin/*\n/dev\n/dev/*\n/phoenix\n/phoenix/*\n/phoenix_kit*\n/live\n/live/*"
   @default_session_timeout 30
   @default_retention_days 365
   @default_ignore_events "validate"
