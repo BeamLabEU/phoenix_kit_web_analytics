@@ -228,7 +228,10 @@ Visitor alerts are off by default and have filters, because one per visitor is
 a flood on any real site: only certain channels, only certain landing pages,
 skip signed-in users, and an hourly cap (the next alert says how many were
 held back). Event alerts have a cap of the same size, counted apart. Alert text never contains an email address or anything a visitor
-typed.
+sent: a visitor alert names the source (a known site, a plain referring host, or
+just "a campaign") but not the page, and an event alert names the pattern from
+Settings that matched (the event's own name only when the pattern is exact). The
+page and the event name are on the linked visit.
 
 ## PhoenixKit Console
 

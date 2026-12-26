@@ -307,7 +307,9 @@ can't, stays optional, and never writes a cookie or storage.
   `test/phoenix_kit_web_analytics/web/csp_inline_tags_test.exs`.
 - **A hit reported after its page (a leave) carries `session_anchor`**, so it
   joins the session its page view started.
-- **Alert text never includes an email address or visitor input.**
+- **Alert text never includes an email address or visitor input.** No path,
+  no client-sent event name (an event alert quotes the operator's matching
+  pattern), no `utm_source`; the raw values go in the metadata only.
 
 ## Migrations
 
