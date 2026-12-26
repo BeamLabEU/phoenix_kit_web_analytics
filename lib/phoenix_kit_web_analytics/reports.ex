@@ -772,12 +772,17 @@ defmodule PhoenixKitWebAnalytics.Reports do
       excluded_flags: Keyword.get_lazy(opts, :excluded_flags, &Config.excluded_flags/0)
     }
 
+    # Enough hits to find `limit + 1` distinct visits in most mixes; when a
+    # few busy visits use them all up, the page ends at the oldest hit read
+    # and the rest are a page further on.
+    hit_limit = (limit + 1) * 20
+
     hits =
       from(e in Event,
+        as: :event,
         where: e.inserted_at >= ^from and e.event_type != "api",
         order_by: [desc: e.inserted_at],
-        # Enough hits to find `limit + 1` distinct visits in any realistic mix.
-        limit: ^((limit + 1) * 20),
+        limit: ^hit_limit,
         select: {e.session_id, e.inserted_at}
       )
       |> filter_bots(filter.bots)
@@ -787,6 +792,13 @@ defmodule PhoenixKitWebAnalytics.Reports do
 
     latest = hits |> Enum.uniq_by(&elem(&1, 0)) |> Enum.take(limit + 1)
     {page, rest} = Enum.split(latest, limit)
+
+    next =
+      cond do
+        rest != [] -> page |> List.last() |> elem(1) |> to_utc()
+        length(hits) == hit_limit -> hits |> List.last() |> elem(1) |> to_utc()
+        true -> nil
+      end
     last_seen = Map.new(page)
 
     rows =
@@ -796,7 +808,7 @@ defmodule PhoenixKitWebAnalytics.Reports do
       |> Enum.map(&Map.put(&1, :last_seen, to_utc(last_seen[&1.session_id])))
       |> Enum.sort_by(& &1.last_seen, {:desc, DateTime})
 
-    {rows, if(rest == [], do: nil, else: page |> List.last() |> elem(1) |> to_utc())}
+    {rows, next}
   end
 
   # One row per visit for the given ids, over ALL their events (a visit that
@@ -1164,8 +1176,17 @@ defmodule PhoenixKitWebAnalytics.Reports do
 
   defp started_before(query, _before), do: query
 
-  defp active_before(query, %DateTime{} = before),
-    do: where(query, [e], e.inserted_at < ^before)
+  # A visit whose latest hit is older than the cursor: one with a hit since
+  # was on an earlier page and is not shown again.
+  defp active_before(query, %DateTime{} = before) do
+    newer =
+      from(n in Event,
+        where: n.session_id == parent_as(:event).session_id and n.inserted_at >= ^before,
+        select: 1
+      )
+
+    where(query, [e], e.inserted_at < ^before and not exists(newer))
+  end
 
   defp active_before(query, _before), do: query
 
