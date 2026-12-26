@@ -451,12 +451,18 @@ defmodule PhoenixKitWebAnalytics.Recordings do
 
   @doc """
   Deletes recordings older than the retention setting, in batches. Returns
-  the number deleted.
+  the number deleted; nothing when the setting is `0` (keep forever).
   """
   @spec prune() :: non_neg_integer()
   def prune do
-    cutoff = DateTime.add(DateTime.utc_now(), -Config.recording_retention_days(), :day)
-    prune_before(cutoff, 0, 0)
+    case Config.recording_retention_days() do
+      # 0 must never become "older than now", which is every recording.
+      days when is_integer(days) and days > 0 ->
+        DateTime.utc_now() |> DateTime.add(-days, :day) |> prune_before(0, 0)
+
+      _ ->
+        0
+    end
   rescue
     # Part of the retention pass, which must go on to the rollups.
     error in [DBConnection.ConnectionError, Postgrex.Error] ->

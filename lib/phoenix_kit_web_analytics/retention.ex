@@ -10,12 +10,16 @@ defmodule PhoenixKitWebAnalytics.Retention do
      rows — page views, visitors, sessions, bounces, and total session
      seconds, per site — with the breakdowns in `DailyDim` and the day's
      automated traffic, per rule and bot name, in `DailyBot`.
-  2. **Prunes** raw events older than `web_analytics_retention_days`
-     (365 by default; `0` disables pruning), in batches, and only for days that
-     were rolled up first.
+  2. **Prunes**, only when an operator switched automatic deletion on
+     (`web_analytics_auto_prune`, off by default on every install): raw
+     events older than `web_analytics_retention_days` (365; `0` keeps them),
+     in batches and only for days that were rolled up first, visitor profiles
+     not seen for as long, and recordings older than
+     `web_analytics_recording_retention_days` (30; `0` keeps them).
 
-  So the long-range trend line is permanent while the raw rows behind it are
-  not. What is lost at the retention horizon is the ability to break an old day
+  With automatic deletion off, the hourly pass deletes nothing: raw rows stay
+  until someone deletes them ("Roll up & prune now", or switching the setting
+  on). The long-range trend line is permanent either way. What is lost at the retention horizon is the ability to break an old day
   down by page or referrer — see `PhoenixKitWebAnalytics.Reports` for how
   reports handle the boundary.
 
@@ -50,8 +54,10 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
   The first run is deliberately a couple of minutes after boot: a host restart
   should not spend its first seconds deleting rows while it is also serving the
-  post-deploy traffic spike. Runs are skipped entirely while the module is
-  disabled.
+  post-deploy traffic spike. While tracking is off a pass runs only when
+  automatic deletion is on: the operator asked for data past those ages to
+  go, and stopping collection doesn't take that back. Its rollup runs too, or
+  pruning would stall at the watermark.
   """
 
   use GenServer
@@ -98,9 +104,15 @@ defmodule PhoenixKitWebAnalytics.Retention do
   Returns `%{rolled_up: days, pruned: rows}`. Used by the admin settings page's
   "Run now" action and by tests, which need the work to happen on the sandbox
   connection.
+
+  Prunes by the configured ages whether or not automatic deletion is on —
+  it is what a person clicked. `prune: false` only rolls up and backfills
+  (the hourly pass while automatic deletion is off).
   """
-  @spec run() :: %{rolled_up: non_neg_integer(), pruned: non_neg_integer()}
-  def run do
+  @spec run(keyword()) :: %{rolled_up: non_neg_integer(), pruned: non_neg_integer()}
+  def run(opts \\ []) do
+    prune? = Keyword.get(opts, :prune, true)
+
     # One pass at a time across every node: "Run now" and each node's hourly
     # timer would otherwise re-aggregate the same days side by side. The lock
     # is session-level, so it's taken and released on one checked-out
@@ -109,7 +121,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
     # The checkout carries the pass's deadline: on a checked-out connection
     # the pool times the whole checkout, not each query, so the repo's default
     # 15 s here would cut every pass that has a slow day in it.
-    repo().checkout(&locked_pass/0, pass_options())
+    repo().checkout(fn -> locked_pass(prune?) end, pass_options())
   end
 
   @doc false
@@ -119,15 +131,16 @@ defmodule PhoenixKitWebAnalytics.Retention do
   @spec pass_options() :: [timeout: pos_integer()]
   def pass_options, do: [timeout: max(@interval_ms, Keyword.fetch!(slow(), :timeout))]
 
-  defp locked_pass do
+  defp locked_pass(prune?) do
     if try_lock() do
       try do
         with_statement_timeout(fn ->
           backfill_session_starts()
           PhoenixKitWebAnalytics.BotSignals.judge_no_js()
-          PhoenixKitWebAnalytics.Recordings.prune()
-          PhoenixKitWebAnalytics.Profiles.prune()
-          %{rolled_up: rollup_pending_days(), pruned: prune_old_events()}
+          if prune?, do: PhoenixKitWebAnalytics.Recordings.prune()
+          if prune?, do: PhoenixKitWebAnalytics.Profiles.prune()
+          rolled_up = rollup_pending_days()
+          %{rolled_up: rolled_up, pruned: if(prune?, do: prune_old_events(), else: 0)}
         end)
       after
         # Reports (and the cached watermark) re-read what this pass changed
@@ -484,16 +497,28 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
   # ── internals ─────────────────────────────────────────────────────────────
 
-  defp maybe_run do
-    if Config.enabled?() do
-      result = run()
+  @doc false
+  # What the hourly timer runs. Automatic deletion on: the whole pass, also
+  # while tracking is off (its rollup too, so pruning doesn't stall at the
+  # watermark). Off: while tracking is on, the rollup without any delete;
+  # while it is off, nothing. Returns `nil` when nothing ran.
+  @spec scheduled_pass() :: %{rolled_up: non_neg_integer(), pruned: non_neg_integer()} | nil
+  def scheduled_pass do
+    cond do
+      Config.auto_prune?() -> run(prune: true)
+      Config.enabled?() -> run(prune: false)
+      true -> nil
+    end
+  end
 
-      if result.rolled_up > 0 or result.pruned > 0 do
-        Logger.info(
-          "[WebAnalytics] retention: rolled up #{result.rolled_up} day(s), " <>
-            "pruned #{result.pruned} event(s)"
-        )
-      end
+  defp maybe_run do
+    result = scheduled_pass()
+
+    if result && (result.rolled_up > 0 or result.pruned > 0) do
+      Logger.info(
+        "[WebAnalytics] retention: rolled up #{result.rolled_up} day(s), " <>
+          "pruned #{result.pruned} event(s)"
+      )
     end
 
     :ok

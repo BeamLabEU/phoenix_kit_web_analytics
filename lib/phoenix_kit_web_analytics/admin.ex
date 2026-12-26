@@ -63,7 +63,7 @@ defmodule PhoenixKitWebAnalytics.Admin do
     session_timeout: {1, 1440},
     retention_days: {0, 3650},
     recording_sample: {1, 100},
-    recording_retention_days: {1, 3650},
+    recording_retention_days: {0, 3650},
     admin_network_hours: {0, 720}
   }
 
@@ -267,7 +267,10 @@ defmodule PhoenixKitWebAnalytics.Admin do
         {:blocked_networks, keys.blocked_networks,
          {:networks, {:blocked_networks_wide, :blocked_networks_long}}},
         {:alert_max_per_hour, alert_keys.max_per_hour, {:integer, {0, 10_000}}},
-        {:alert_channels, alert_keys.channels, :channels}
+        {:alert_channels, alert_keys.channels, :channels},
+        # Last on purpose: writes stop at the first failure, so automatic
+        # deletion is switched on only after the ages it will use are saved.
+        {:auto_prune, keys.auto_prune, :boolean}
       ]
   end
 

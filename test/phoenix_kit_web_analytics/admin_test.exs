@@ -296,10 +296,44 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
       assert {:error, fields} =
                Admin.save_settings(%{
                  "recording_sample" => "0",
-                 "recording_retention_days" => "0"
+                 "recording_retention_days" => "-1"
                })
 
       assert Enum.sort(fields) == [:recording_retention_days, :recording_sample]
+    end
+
+    test "0 days keeps recordings forever, so it is accepted" do
+      assert {:ok, _} = Admin.save_settings(%{"recording_retention_days" => "0"})
+      assert read("web_analytics_recording_retention_days") == "0"
+    end
+  end
+
+  describe "save_settings/2 automatic deletion" do
+    test "a form save without the box leaves it off" do
+      assert {:ok, _} =
+               Admin.save_settings(%{
+                 "_form" => "settings",
+                 "retention_days" => "365",
+                 "recording_retention_days" => "30"
+               })
+
+      assert read("web_analytics_auto_prune") == "false"
+      refute PhoenixKitWebAnalytics.Config.auto_prune?()
+    end
+
+    test "is written after the ages it will use" do
+      assert {:ok, changed} =
+               Admin.save_settings(%{
+                 "_form" => "settings",
+                 "auto_prune" => "true",
+                 "retention_days" => "90",
+                 "recording_retention_days" => "14"
+               })
+
+      assert List.last(changed) == "web_analytics_auto_prune"
+      assert "web_analytics_retention_days" in changed
+      assert "web_analytics_recording_retention_days" in changed
+      assert read("web_analytics_auto_prune") == "true"
     end
   end
 
