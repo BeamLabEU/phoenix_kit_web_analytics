@@ -243,6 +243,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     |> assign(:track_api_paths, Config.track_api_paths_raw())
     |> assign(:rate_limit_rules, map_size(RateLimit.rules()))
     |> assign(:retention_days, Config.retention_days())
+    |> assign(:auto_prune?, Config.auto_prune?())
     |> assign(:rollup, rollup_status())
     |> assign(:recording_retention_days, Config.recording_retention_days())
     |> assign(:storage, Reports.storage_stats())
@@ -368,6 +369,37 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
       {:full, gettext("The whole address")}
     ]
   end
+
+  # The ages are greyed while "Delete old data automatically" is unticked
+  # (they still save: "Roll up & prune now" uses them). CSS on the form, so
+  # ticking the box shows them at once.
+  defp age_field_class, do: "group-has-[#auto_prune:not(:checked)]:opacity-50"
+
+  # The button deletes whatever automatic deletion's setting says: say what.
+  defp prune_now_confirm(events, recordings) when events > 0 and recordings > 0 do
+    gettext(
+      "Roll up finished days, then delete raw events and inactive visitor profiles older than %{events} day(s) and recordings older than %{recordings} day(s)? This deletes even while automatic deletion is off.",
+      events: events,
+      recordings: recordings
+    )
+  end
+
+  defp prune_now_confirm(events, _recordings) when events > 0 do
+    gettext(
+      "Roll up finished days, then delete raw events and inactive visitor profiles older than %{events} day(s)? Recordings are kept (0 days). This deletes even while automatic deletion is off.",
+      events: events
+    )
+  end
+
+  defp prune_now_confirm(_events, recordings) when recordings > 0 do
+    gettext(
+      "Roll up finished days, then delete recordings older than %{recordings} day(s)? Raw events and visitor profiles are kept (0 days). This deletes even while automatic deletion is off.",
+      recordings: recordings
+    )
+  end
+
+  defp prune_now_confirm(_events, _recordings),
+    do: gettext("Roll up finished days now? Both ages are 0, so nothing is deleted.")
 
   defp field_label(:session_timeout), do: gettext("Visit timeout")
   defp field_label(:retention_days), do: gettext("Retention")
@@ -530,8 +562,15 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           phx-disable-with={gettext("Saving…")}
           data-confirm={
             @enabled? &&
-              gettext(
-                "Stop recording visits? Stored data is kept, and no longer pruned at its retention age, until tracking is back on."
+              if(@auto_prune?,
+                do:
+                  gettext(
+                    "Stop recording visits? Stored data is kept, except that automatic deletion, which is on, goes on deleting data past its age every hour."
+                  ),
+                else:
+                  gettext(
+                    "Stop recording visits? Stored data is kept. Automatic deletion is off, so nothing is deleted."
+                  )
               )
           }
           class={["btn btn-sm", if(@enabled?, do: "btn-outline", else: "btn-primary")]}
@@ -557,7 +596,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
 
       <.ip_health report={@ip_health} />
 
-      <form id="web-analytics-settings" phx-submit="save" class="space-y-6">
+      <form id="web-analytics-settings" phx-submit="save" class="group space-y-6">
         <input type="hidden" name="_form" value="settings" />
 
         <section class="space-y-4 rounded-xl border border-base-300 bg-base-100 p-4">
@@ -622,6 +661,22 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               min="1"
               max="1440"
             />
+          </div>
+
+          <.checkbox
+            id="auto_prune"
+            name="auto_prune"
+            checked={@auto_prune?}
+            label={gettext("Delete old data automatically")}
+          >
+            <:description>
+              {gettext(
+                "Off by default: nothing is deleted until you tick this. When on, raw events and inactive visitor profiles older than “Keep raw events” and recordings older than “Keep recordings” are deleted every hour, also while tracking is off. Daily totals are always kept."
+              )}
+            </:description>
+          </.checkbox>
+
+          <div class={["grid gap-4 sm:grid-cols-2", age_field_class()]}>
             <.input
               type="number"
               id="retention_days"
@@ -632,8 +687,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               max="3650"
             />
           </div>
-          <p class="-mt-2 text-xs text-base-content/50">
-            {gettext("0 keeps raw events forever. Daily totals are always kept.")}
+          <p class={["-mt-2 text-xs text-base-content/50", age_field_class()]}>
+            {gettext(
+              "Used once automatic deletion is on. 0 keeps raw events and visitor profiles forever."
+            )}
           </p>
         </section>
 
@@ -1160,16 +1217,23 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               min="1"
               max="100"
             />
-            <.input
-              type="number"
-              id="recording_retention_days"
-              name="recording_retention_days"
-              label={gettext("Keep recordings, days")}
-              value={@recording_retention_days}
-              min="1"
-              max="3650"
-            />
+            <div class={age_field_class()}>
+              <.input
+                type="number"
+                id="recording_retention_days"
+                name="recording_retention_days"
+                label={gettext("Keep recordings, days")}
+                value={@recording_retention_days}
+                min="0"
+                max="3650"
+              />
+            </div>
           </div>
+          <p class={["-mt-2 text-xs text-base-content/50", age_field_class()]}>
+            {gettext(
+              "Used once automatic deletion is on (under Collection). 0 keeps recordings forever."
+            )}
+          </p>
         </section>
 
         <section class="space-y-4 rounded-xl border border-base-300 bg-base-100 p-4">
@@ -1337,12 +1401,17 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           id="rollup-status"
           class={[
             "mt-4 text-sm",
-            if(@enabled? and is_integer(@rollup.lag) and @rollup.lag > 2,
+            if((@enabled? or @auto_prune?) and is_integer(@rollup.lag) and @rollup.lag > 2,
               do: "text-warning",
               else: "text-base-content/70"
             )
           ]}
         >
+          <span id="auto-prune-status">
+            {if @auto_prune?,
+              do: gettext("Automatic deletion is on."),
+              else: gettext("Automatic deletion is off: nothing is deleted on its own.")}
+          </span>
           <%= case @rollup.through do %>
             <% nil -> %>
               {gettext("No day has been rolled up yet.")}
@@ -1350,7 +1419,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               {gettext("How far the daily rollup has got can't be read right now.")}
             <% date -> %>
               {gettext("Rolled up through %{date}.", date: Date.to_iso8601(date))}
-              <span :if={@enabled? and @rollup.lag > 2}>
+              <span :if={(@enabled? or @auto_prune?) and @rollup.lag > 2}>
                 {gettext(
                   "That is %{days} days behind: a rollup pass keeps failing (see the log). Reports for days past the raw-event retention are missing until it catches up.",
                   days: @rollup.lag
@@ -1364,6 +1433,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
             type="button"
             phx-click="run_retention"
             phx-disable-with={gettext("Working…")}
+            data-confirm={prune_now_confirm(@retention_days, @recording_retention_days)}
             disabled={@retention_running?}
             class="btn btn-sm btn-outline"
           >

@@ -266,7 +266,13 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
     test "counting visits is active with tracking, and nothing is put on the device" do
       enable_tracking()
 
-      assert %{active: true, mode: :always, category: "analytics", retention: "365 days"} =
+      # Automatic deletion is off by default, so nothing is deleted at an age.
+      assert %{
+               active: true,
+               mode: :always,
+               category: "analytics",
+               retention: "Until we delete it"
+             } =
                entry("web_analytics.measurement")
 
       assert Enum.all?(DataCollection.entries(), &(&1.storage == []))
@@ -311,7 +317,8 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
         "web_analytics_consent_device" => "unless_objected",
         "web_analytics_consent_category" => "marketing",
         "web_analytics_recording" => "true",
-        "web_analytics_recording_retention_days" => "14"
+        "web_analytics_recording_retention_days" => "14",
+        "web_analytics_auto_prune" => "true"
       })
 
       assert %{mode: :consent, active: true, category: "marketing", retention: "14 days"} =
@@ -382,8 +389,28 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
                ["The technical headers your browser sent with its first request"]
     end
 
+    test "the ages are declared only while automatic deletion is on" do
+      enable_tracking(%{
+        "web_analytics_retention_days" => "365",
+        "web_analytics_recording" => "true",
+        "web_analytics_recording_retention_days" => "30"
+      })
+
+      assert entry("web_analytics.measurement").retention == "Until we delete it"
+      assert entry("web_analytics.recording").retention == "Until we delete it"
+
+      enable_tracking(%{"web_analytics_auto_prune" => "true"})
+
+      assert entry("web_analytics.measurement").retention == "365 days"
+      assert entry("web_analytics.profile").retention == "365 days"
+      assert entry("web_analytics.recording").retention == "30 days"
+    end
+
     test "with retention off, the data is kept until it is deleted" do
-      enable_tracking(%{"web_analytics_retention_days" => "0"})
+      enable_tracking(%{
+        "web_analytics_retention_days" => "0",
+        "web_analytics_auto_prune" => "true"
+      })
 
       assert entry("web_analytics.measurement").retention == "Until we delete it"
       assert entry("web_analytics.profile").retention == "Until we delete it"
