@@ -583,6 +583,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <.textarea
             id="exclude_paths"
             name="exclude_paths"
+            maxlength={Admin.max_setting_length()}
             label={gettext("Excluded paths")}
             value={@exclude_paths}
             rows="4"
@@ -936,6 +937,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <.input
             id="internal_roles"
             name="internal_roles"
+            maxlength={Admin.max_setting_length()}
             label={gettext("Staff roles")}
             value={@internal_roles}
           />
@@ -1051,12 +1053,14 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
             <.input
               id="ignore_events"
               name="ignore_events"
+              maxlength={Admin.max_setting_length()}
               label={gettext("Events not to record")}
               value={@ignore_events}
             />
             <.input
               id="event_params"
               name="event_params"
+              maxlength={Admin.max_setting_length()}
               label={gettext("Event values to keep")}
               value={@event_params}
             />
@@ -1070,6 +1074,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <.textarea
             id="track_api_paths"
             name="track_api_paths"
+            maxlength={Admin.max_setting_length()}
             label={gettext("API requests")}
             value={@track_api_paths}
             rows="3"
@@ -1196,6 +1201,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
             <.input
               id="alert_paths"
               name="alert_paths"
+              maxlength={Admin.max_setting_length()}
               label={gettext("Landing pages")}
               value={Enum.join(@alerts.paths, ", ")}
               placeholder="/pricing, /blog*"
@@ -1214,6 +1220,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <.input
             id="alert_events"
             name="alert_events"
+            maxlength={Admin.max_setting_length()}
             label={gettext("Alert on these events")}
             value={Enum.join(@alerts.events, ", ")}
             placeholder="order.placed, contact_submit"

@@ -43,6 +43,20 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
     |> LazyHTML.attribute("value")
   end
 
+  # Found in review: a list over core's 1000-character limit was refused
+  # with only the field's name, so the browser now stops it at the limit.
+  test "the list fields are held to the stored setting's length", %{conn: conn} do
+    {:ok, _view, html} = live(conn, @settings)
+    doc = LazyHTML.from_fragment(html)
+
+    for name <- ~w(exclude_paths internal_roles ignore_events event_params track_api_paths
+                   alert_paths alert_events) do
+      assert doc |> LazyHTML.query(~s([name="#{name}"])) |> LazyHTML.attribute("maxlength") ==
+               ["1000"],
+             name
+    end
+  end
+
   describe "the section" do
     test "shows every kind of collection as always, the default", %{conn: conn} do
       {:ok, _view, html} = live(conn, @settings)
