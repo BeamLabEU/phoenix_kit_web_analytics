@@ -24,17 +24,18 @@ defmodule PhoenixKitWebAnalytics.Config do
   | `web_analytics_track_bots` | `false` | Store hits whose User-Agent looks automated |
   | `web_analytics_detect_bots` | `true` | Also flag bots by behaviour — see `PhoenixKitWebAnalytics.BotSignals` |
   | `web_analytics_respect_dnt` | `true` | Skip requests sending `DNT: 1` |
-  | `web_analytics_exclude_paths` | `/admin*` … | Newline/comma separated path patterns to ignore, in every language (see `excluded?/2`) |
+  | `web_analytics_exclude_paths` | `/admin`, `/admin/*` … (`default_exclusions/0`) | Newline/comma separated path patterns to ignore, in every language (see `excluded?/2`); `-` is none |
   | `web_analytics_session_timeout_minutes` | `30` | Inactivity gap that ends a session |
-  | `web_analytics_retention_days` | `365` | Age at which raw events are rolled up and deleted |
+  | `web_analytics_auto_prune` | `false` | Delete old raw events, inactive visitor profiles and recordings automatically, at the ages below. Off: nothing is deleted on its own |
+  | `web_analytics_retention_days` | `365` | Age at which raw events and inactive visitor profiles are deleted once `web_analytics_auto_prune` is on (`0` keeps them forever) |
   | `web_analytics_beacon_enabled` | `false` | Accept hits from the JS beacon / pixel endpoints |
   | `web_analytics_track_interactions` | `true` | Record LiveView events (clicks, submits) as interactions |
-  | `web_analytics_ignore_events` | `validate` | LiveView event names never recorded as interactions |
-  | `web_analytics_event_params` | `tab, view, …` | Event param names whose short values are kept |
+  | `web_analytics_ignore_events` | `validate` | LiveView event names never recorded as interactions (`-` is none) |
+  | `web_analytics_event_params` | `tab, view, …` | Event param names whose short values are kept (`-` is none) |
   | `web_analytics_client_script` | `false` | Accept clicks / scroll / leave from the optional client script |
   | `web_analytics_recording` | `false` | Record pointer movement, clicks, hovers and scrolling (session recordings) |
   | `web_analytics_recording_sample` | `100` | Percent of visitors recorded while recording is on |
-  | `web_analytics_recording_retention_days` | `30` | Age at which recordings are deleted |
+  | `web_analytics_recording_retention_days` | `30` | Age at which recordings are deleted once `web_analytics_auto_prune` is on (`0` keeps them forever) |
   | `web_analytics_exclude_internal_network` | `true` | Leave internal-network traffic out of the statistics |
   | `web_analytics_exclude_admin` | `true` | Leave the site staff's own visits out of the statistics |
   | `web_analytics_exclude_admin_network` | `true` | Leave visits from the staff's networks out of the statistics |
@@ -94,6 +95,9 @@ defmodule PhoenixKitWebAnalytics.Config do
   @exclude_paths_key "web_analytics_exclude_paths"
   @session_timeout_key "web_analytics_session_timeout_minutes"
   @retention_days_key "web_analytics_retention_days"
+  # Off on every install, upgrades included: a stored age (which any save of
+  # the settings form wrote) is not a request to delete.
+  @auto_prune_key "web_analytics_auto_prune"
   @beacon_key "web_analytics_beacon_enabled"
   # The name must keep the word "secret": core withholds the value of any key
   # whose name marks it as one from its permanent `setting.changed` activity
@@ -152,7 +156,11 @@ defmodule PhoenixKitWebAnalytics.Config do
 
   @module_key "web_analytics"
 
-  @default_exclusions "/admin*\n/dev*\n/phoenix*\n/live*"
+  # Each default covers its route and what is under it, not every path that
+  # starts with the same letters: `/admin*` would also leave out `/administer`,
+  # `/dev*` `/developers`, `/live*` `/livestream`. `/phoenix_kit*` (core's
+  # admin prefix) stays a prefix.
+  @default_exclusions "/admin\n/admin/*\n/dev\n/dev/*\n/phoenix\n/phoenix/*\n/phoenix_kit*\n/live\n/live/*"
   @default_session_timeout 30
   @default_retention_days 365
   @default_ignore_events "validate"
@@ -436,7 +444,7 @@ defmodule PhoenixKitWebAnalytics.Config do
 
   @doc """
   The client script's ceiling a minute per visitor for clicks, scroll
-  reports and exits sent to the public event endpoint — `config
+  reports, exits and custom events sent to the public event endpoint — `config
   :phoenix_kit_web_analytics, client_hits_per_minute: n`, #{@default_client_hits_per_minute} by default;
   only `0` or `false` turn it off. Each address may send
   `client_hits_address_factor/0` times as many.
@@ -492,24 +500,47 @@ defmodule PhoenixKitWebAnalytics.Config do
   def client_hits_address_factor, do: 6
 
   @doc """
-  Days of raw events to keep. `0` disables pruning entirely (rollups are still
-  written).
+  Whether the hourly pass deletes old data on its own: raw events and
+  inactive visitor profiles past `retention_days/0`, recordings past
+  `recording_retention_days/0`. Off unless an operator ticked it; an
+  unreadable setting reads as off, so nothing is deleted on a guess.
+  """
+  @spec auto_prune?() :: boolean()
+  def auto_prune? do
+    Settings.get_setting(@auto_prune_key, "false") == "true"
+  rescue
+    _ -> false
+  catch
+    :exit, _ -> false
+  end
+
+  @doc """
+  Days of raw events (and of inactive visitor profiles) to keep once
+  automatic deletion is on, or when "Roll up & prune now" runs. `0` keeps
+  them forever (rollups are still written).
   """
   @spec retention_days() :: non_neg_integer()
   def retention_days do
-    Settings.get_integer_setting(@retention_days_key, @default_retention_days)
+    case Settings.get_integer_setting(@retention_days_key, @default_retention_days) do
+      days when is_integer(days) and days >= 0 -> days
+      # A negative age (written around the form) deletes nothing.
+      _ -> 0
+    end
   rescue
     _ -> @default_retention_days
   catch
     :exit, _ -> @default_retention_days
   end
 
-  @doc "Days of session recordings to keep (30 by default)."
-  @spec recording_retention_days() :: pos_integer()
+  @doc """
+  Days of session recordings to keep once automatic deletion is on, or when
+  "Roll up & prune now" runs (30 by default). `0` keeps them forever.
+  """
+  @spec recording_retention_days() :: non_neg_integer()
   def recording_retention_days do
     case Settings.get_integer_setting(@recording_retention_key, @default_recording_retention_days) do
-      days when is_integer(days) and days > 0 -> days
-      _ -> @default_recording_retention_days
+      days when is_integer(days) and days >= 0 -> days
+      _ -> 0
     end
   rescue
     _ -> @default_recording_retention_days
@@ -520,7 +551,11 @@ defmodule PhoenixKitWebAnalytics.Config do
   @doc "Raw path-exclusion setting value, for the settings form."
   @spec exclude_paths_raw() :: String.t()
   def exclude_paths_raw do
-    Settings.get_setting(@exclude_paths_key, @default_exclusions) || @default_exclusions
+    case Settings.get_setting(@exclude_paths_key, @default_exclusions) do
+      "-" -> ""
+      nil -> @default_exclusions
+      value -> value
+    end
   rescue
     _ -> @default_exclusions
   catch
@@ -720,6 +755,7 @@ defmodule PhoenixKitWebAnalytics.Config do
       exclude_paths: @exclude_paths_key,
       session_timeout: @session_timeout_key,
       retention_days: @retention_days_key,
+      auto_prune: @auto_prune_key,
       beacon: @beacon_key,
       track_interactions: @track_interactions_key,
       ignore_events: @ignore_events_key,
@@ -882,7 +918,9 @@ defmodule PhoenixKitWebAnalytics.Config do
 
   defp positive_integer(_value, default), do: default
 
+  # "-" is "none" (the form saves an emptied field so); unset is the default.
   defp parse_exclusions(nil), do: parse_exclusions(@default_exclusions)
+  defp parse_exclusions("-"), do: []
 
   defp parse_exclusions(value) when is_binary(value) do
     value
@@ -896,6 +934,8 @@ defmodule PhoenixKitWebAnalytics.Config do
   # Unset is empty (nothing tracked), unlike the exclusions' default.
   defp parse_patterns(value) when is_binary(value), do: parse_exclusions(value)
   defp parse_patterns(_value), do: []
+
+  defp parse_list("-"), do: []
 
   defp parse_list(value) when is_binary(value) do
     value

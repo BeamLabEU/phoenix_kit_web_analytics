@@ -43,6 +43,20 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
     |> LazyHTML.attribute("value")
   end
 
+  # Found in review: a list over core's 1000-character limit was refused
+  # with only the field's name, so the browser now stops it at the limit.
+  test "the list fields are held to the stored setting's length", %{conn: conn} do
+    {:ok, _view, html} = live(conn, @settings)
+    doc = LazyHTML.from_fragment(html)
+
+    for name <- ~w(exclude_paths internal_roles ignore_events event_params track_api_paths
+                   alert_paths alert_events) do
+      assert doc |> LazyHTML.query(~s([name="#{name}"])) |> LazyHTML.attribute("maxlength") ==
+               ["1000"],
+             name
+    end
+  end
+
   describe "the section" do
     test "shows every kind of collection as always, the default", %{conn: conn} do
       {:ok, _view, html} = live(conn, @settings)
@@ -252,11 +266,27 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
     test "counting visits is active with tracking, and nothing is put on the device" do
       enable_tracking()
 
-      assert %{active: true, mode: :always, category: "analytics", retention: "365 days"} =
+      # Automatic deletion is off by default, so nothing is deleted at an age.
+      assert %{
+               active: true,
+               mode: :always,
+               category: "analytics",
+               retention: "Until we delete it"
+             } =
                entry("web_analytics.measurement")
 
       assert Enum.all?(DataCollection.entries(), &(&1.storage == []))
       assert PhoenixKitWebAnalytics.data_collection() == DataCollection.entries()
+    end
+
+    # Found in review: the click identifier stored from an ad's link was named
+    # nowhere in what visitors are told.
+    test "the measurement entry names the ad click identifier" do
+      enable_tracking()
+
+      assert "The ad platform's click identifier, when you arrive from an ad" in entry(
+               "web_analytics.measurement"
+             ).data
     end
 
     test "details are declared only while a setting keeps one, and name only those" do
@@ -287,7 +317,8 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
         "web_analytics_consent_device" => "unless_objected",
         "web_analytics_consent_category" => "marketing",
         "web_analytics_recording" => "true",
-        "web_analytics_recording_retention_days" => "14"
+        "web_analytics_recording_retention_days" => "14",
+        "web_analytics_auto_prune" => "true"
       })
 
       assert %{mode: :consent, active: true, category: "marketing", retention: "14 days"} =
@@ -358,8 +389,28 @@ defmodule PhoenixKitWebAnalytics.Web.ConsentSettingsTest do
                ["The technical headers your browser sent with its first request"]
     end
 
+    test "the ages are declared only while automatic deletion is on" do
+      enable_tracking(%{
+        "web_analytics_retention_days" => "365",
+        "web_analytics_recording" => "true",
+        "web_analytics_recording_retention_days" => "30"
+      })
+
+      assert entry("web_analytics.measurement").retention == "Until we delete it"
+      assert entry("web_analytics.recording").retention == "Until we delete it"
+
+      enable_tracking(%{"web_analytics_auto_prune" => "true"})
+
+      assert entry("web_analytics.measurement").retention == "365 days"
+      assert entry("web_analytics.profile").retention == "365 days"
+      assert entry("web_analytics.recording").retention == "30 days"
+    end
+
     test "with retention off, the data is kept until it is deleted" do
-      enable_tracking(%{"web_analytics_retention_days" => "0"})
+      enable_tracking(%{
+        "web_analytics_retention_days" => "0",
+        "web_analytics_auto_prune" => "true"
+      })
 
       assert entry("web_analytics.measurement").retention == "Until we delete it"
       assert entry("web_analytics.profile").retention == "Until we delete it"

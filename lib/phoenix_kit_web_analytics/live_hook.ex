@@ -290,8 +290,11 @@ defmodule PhoenixKitWebAnalytics.LiveHook do
         ) ::
           {:cont, Phoenix.LiveView.Socket.t()}
   def on_mount(:track_navigation, _params, session, socket) do
-    if Phoenix.LiveView.connected?(socket) and not opted_out?(session) and
-         not prerendering?(socket) do
+    # A LiveView rendered outside the router (live_render from a controller)
+    # has no router, and LiveView refuses a handle_params hook there; the
+    # plug already counted its page load.
+    if Phoenix.LiveView.connected?(socket) and not is_nil(socket.router) and
+         not opted_out?(session) and not prerendering?(socket) do
       mount_connected(socket, session)
     else
       # The plug owns the dead render; an unactivated prerender has no
@@ -553,6 +556,29 @@ defmodule PhoenixKitWebAnalytics.LiveHook do
 
   defp same_path?(nil, _parsed), do: false
   defp same_path?(previous, parsed), do: URI.parse(previous).path == parsed.path
+
+  @doc """
+  The visitor behind a LiveView, as the hook read them at mount: address,
+  User-Agent, language and what they allowed. `nil` when the hook didn't run
+  on this socket's `live_session` (or couldn't name the visitor), and before
+  the socket connects.
+
+  `PhoenixKitWebAnalytics.track_event/2` reads it for `socket:`.
+  """
+  @spec visitor(Phoenix.LiveView.Socket.t()) :: map() | nil
+  def visitor(%Phoenix.LiveView.Socket{assigns: assigns}), do: assigns[@client_key]
+
+  @doc """
+  The path of the page a LiveView is on, as the hook last saw it. `nil` when
+  the hook didn't run on this socket, and before its first `handle_params`.
+  """
+  @spec path(Phoenix.LiveView.Socket.t()) :: String.t() | nil
+  def path(%Phoenix.LiveView.Socket{assigns: assigns}) do
+    case assigns[@state_key] do
+      %{uri: uri} when is_binary(uri) -> URI.parse(uri).path
+      _ -> nil
+    end
+  end
 
   # ── connection facts ──────────────────────────────────────────────────────
 

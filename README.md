@@ -200,10 +200,10 @@ The client script ships through the module's `js_sources/0`, so a host set up
 by `mix phoenix_kit.install` loads it with no change; switch **Accept the
 client script** on in Settings to have its reports stored.
 
-Its endpoint is public. Clicks, scroll reports and exits are held to 60 a
-minute per visitor and 360 per address (`config :phoenix_kit_web_analytics,
-client_hits_per_minute: n`, `0` to turn it off); custom events are not
-limited, so put a rate limit in front of the endpoint if you accept them.
+Its endpoint is public. Clicks, scroll reports, exits and custom events
+together are held to 60 a minute per visitor and 360 per address (`config
+:phoenix_kit_web_analytics, client_hits_per_minute: n`, `0` to turn it off);
+more are dropped.
 The script asks the server once per page whether to record it or measure the
 device — unless the page's own response carries the plug's
 `Server-Timing: pk-analytics;desc="quiet"` entry (neither is switched on),
@@ -227,8 +227,11 @@ switch a type to an hourly or daily digest.
 Visitor alerts are off by default and have filters, because one per visitor is
 a flood on any real site: only certain channels, only certain landing pages,
 skip signed-in users, and an hourly cap (the next alert says how many were
-held back). Alert text never contains an email address or anything a visitor
-typed.
+held back). Event alerts have a cap of the same size, counted apart. Alert text never contains an email address or anything a visitor
+sent: a visitor alert names the source (a known site, a plain referring host, or
+just "a campaign") but not the page, and an event alert names the pattern from
+Settings that matched (the event's own name only when the pattern is exact). The
+page and the event name are on the linked visit.
 
 ## PhoenixKit Console
 
@@ -244,10 +247,10 @@ paths and referring sites only, marked as business data.
 | Last 7 days: visitors, page views, visits, bounce rate, average visit | key/values | hourly |
 | Visitors per day, page views per day (30 days) | series | hourly |
 | Top pages, top referrers (7 days, 10 rows) | table | hourly |
-| **Reports** — the Overview for any period, while someone looks at it | report | on request |
+| **Web Analytics reports** — the Overview for any period, while someone looks at it | report | on request |
 
 The numbers are the ones the site's own Overview shows, with the same
-exclusions. A console with this module installed draws the Reports item with
+exclusions. A console with this module installed draws the Web Analytics reports item with
 the Overview's own components; one without it draws a short plain summary.
 The console's period is untrusted input: only a known period, two dates
 (clamped as the Overview's URL is, and at most two years apart) and the two
@@ -273,8 +276,20 @@ the visitor's answer under the [consent rules](#when-it-is-collected-consent):
 PhoenixKitWebAnalytics.track_event("order.placed", %{conn: conn, path: "/checkout"})
 ```
 
-`track_pageview/1` takes `:conn` the same way. **A hit with neither `:conn`
-nor `:consent` is stored on your word** — the module asks nothing of the
+In a LiveView (a `handle_event`, say) pass the socket: the event takes what
+`PhoenixKitWebAnalytics.LiveHook` read when the page connected, the page's
+host and current path, and the signed-in user:
+
+```elixir
+PhoenixKitWebAnalytics.track_event("countdown.created", %{socket: socket})
+```
+
+On a socket the hook did not run on, the event is not stored. That includes a
+LiveComponent's socket and a nested LiveView's, so track from the page's own
+LiveView.
+
+`track_pageview/1` takes `:conn` the same way. **A hit with neither `:conn`,
+`:socket` nor `:consent` is stored on your word** — the module asks nothing of the
 visitor for it. Passing `:ip` or `:user_agent` by hand while a rule waits for
 an answer stores an event and a profile for a visitor who may have refused.
 
@@ -380,7 +395,14 @@ A refusal is `429` with `retry-after` and `ratelimit-*` headers, JSON for an
 API-looking request and a small HTML page otherwise (`on_deny:` renders
 your own). The internal networks, staff, `localhost` in development and a
 request carrying the bypass token are never limited; **Blocked networks**
-in Settings (`web_analytics_blocked_networks_secret`) are answered `403`.
+in Settings (`web_analytics_blocked_networks_secret`) are answered `403`,
+before any of those exemptions, on every path the plug sees, Settings
+included. So Settings refuses a list that covers the saving admin's own
+address. Locked out anyway (an address that changed, a proxy's network):
+send the bypass token header, or clear the setting row
+(`web_analytics_blocked_networks_secret`) in the database, which the plug
+picks up when the settings cache expires (up to five minutes) or the app
+restarts.
 **Rate limits** in Settings switches between on, log only (count every rule
 and record, never refuse — for tuning) and off. Counters are per node; refusals are kept
 in memory only (the latest 500, on the **Rate limits** page) and emitted as
@@ -432,7 +454,8 @@ Stated explicitly, because it's what makes two analytics tools disagree:
 ### What is skipped
 
 Non-`GET` requests, non-2xx responses, anything that isn't `text/html`, paths
-matching the exclusion patterns (`/admin*` by default), visitors sending
+matching the exclusion patterns (by default `/admin`, `/dev`, `/live` and
+`/phoenix`, each with what is under it, and every `/phoenix_kit…` path), visitors sending
 `DNT: 1` or `Sec-GPC: 1` (on every path, LiveView and client script
 included), and bots. All configurable in Settings. Tidewave's development
 re-fetch of a page (an `x-tidewave-diagnostic` header) is never a page view.
@@ -453,10 +476,20 @@ default — **Spot bots by behaviour**):
 - **automation** — the client script reports `navigator.webdriver`, which
   Selenium, Puppeteer and Playwright set;
 - **speed** — more than 30 page views a minute from one visitor;
-- **no JavaScript** — a LiveView page whose live connection never came (no
-  exit, click or live navigation from that visitor all day), judged after
-  30 minutes. Only pages running the hook count, and the check pauses while
-  the hook is skipping LiveView visits behind a proxy (see
+- **no JavaScript** — a page that would have reported if its visitor ran
+  JavaScript, and nothing came (no exit, click, live navigation or
+  client-script report from that visitor all day), judged after 30 minutes.
+  Only pages that report count: a LiveView page running the hook, or — on a
+  site whose pages aren't LiveView — a page the plug is told loads the client
+  script (`plug PhoenixKitWebAnalytics.Plug, client_script: true`, judged only
+  while `web_analytics_client_script` accepts its reports; set it only where
+  every page that copy counts includes the script). The script reports on a
+  tracked click or when the page is left, and a blocker can stop it: with
+  this option a visitor whose blocker stops the script is judged a bot too,
+  and one still reading a single page when it is judged is flagged until
+  they leave. Browsers sending Do Not Track or Global Privacy Control are
+  never judged this way. The check pauses while the hook is skipping
+  LiveView visits behind a proxy (see
   [Behind a reverse proxy](#behind-a-reverse-proxy)).
 
 A flagged visit is marked as a bot's with the reason (shown on the visit
@@ -606,7 +639,8 @@ and the platform can tie it to its own user. It is stored so the visit is
 attributed to the ad, and so a host can report a conversion back to the
 platform against it. The module itself never sends it anywhere. Whether such
 a report is allowed — consent, your privacy notice — is the host's call. Like
-every event column, it is deleted by the retention pass.
+every event column, it is deleted by the retention pass, once automatic
+deletion is on.
 
 A **signed-in** visitor's hits carry their account id, which is what lets you
 follow a user's visits; anonymous visitors stay anonymous.
@@ -646,7 +680,8 @@ of them off until switched on:
 They are written to one row per visitor ID
 (`phoenix_kit_web_analytics_visitor_profiles`) when a visit starts, never to
 the event rows, and shown on the visit's page. A row goes when its visitor
-hasn't been seen for `web_analytics_retention_days`. Switching a setting off
+hasn't been seen for `web_analytics_retention_days`, once automatic deletion
+is on (see [Data growth and retention](#data-growth-and-retention)). Switching a setting off
 stops it being recorded; `PhoenixKitWebAnalytics.Admin.forget_profiles/2` removes
 what is already stored (`:ip`, `:user_agent`, `:headers`, `:network`,
 `:signals` or `:all`), along with the bot reasons that were read from it.
@@ -775,12 +810,27 @@ An hourly background pass:
    breakdowns (pages, sources, devices, events … — the 5,000 most visited
    values per breakdown and day; tracked with a "rolled up through" date, and
    re-rolled in the three hours after the day ends to catch late hits), then
-2. **prunes** raw events past the retention window (365 days by default; `0`
-   disables pruning), in batches, and never past the last rolled-up day, and
-   recordings past theirs (30 days by default).
+2. **prunes**, only if you switched **Delete old data automatically** on
+   (Settings → Collection, `web_analytics_auto_prune`): raw events past
+   "Keep raw events" (365 days suggested; `0` keeps them), in batches and
+   never past the last rolled-up day, visitor profiles not seen for as long,
+   and recordings past "Keep recordings" (30 days suggested; `0` keeps them).
 
-One pass runs at a time across all nodes (a database lock), "Run now" in
-Settings included.
+**Nothing is deleted automatically by default.** The switch is off on every
+install, including one upgraded from a version that pruned by default, and
+whatever ages are stored: saving the settings form wrote those, which is not
+a request to delete. Until you tick it, raw events, profiles and recordings
+stay stored and the table grows (the stored-data figures in Settings show by
+how much). Daily totals are always kept.
+
+With the switch on, the pass prunes also while tracking is off: turning
+tracking off stops collection, not the deletion you asked for. With it off,
+the pass only rolls up, and only while tracking is on. "Roll up & prune now"
+in Settings is a button a person clicks: it prunes by the ages set, whether
+or not the switch is on (its confirmation says what it will delete).
+
+One pass runs at a time across all nodes (a database lock), "Roll up & prune
+now" included.
 
 Reports read finished days from those rollups and only today from raw events,
 so a year's report costs about what a day's does, and pruned days keep their
@@ -808,9 +858,10 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_respect_dnt` | `true` | Skip visitors sending `DNT` / `Sec-GPC` |
 | `web_analytics_track_bots` | `false` | Record automated traffic |
 | `web_analytics_detect_bots` | `true` | Also spot bots by behaviour (automation flag, speed, no JavaScript) |
-| `web_analytics_exclude_paths` | `/admin*` … | Path patterns to ignore (trailing `*` = prefix; also matched past a leading locale, `/et/admin`) |
+| `web_analytics_exclude_paths` | `/admin`, `/admin/*`, `/dev`, `/dev/*`, `/phoenix`, `/phoenix/*`, `/phoenix_kit*`, `/live`, `/live/*` (until the field is saved) | Path patterns to ignore (trailing `*` = prefix; also matched past a leading locale, `/et/admin`) |
 | `web_analytics_session_timeout_minutes` | `30` | Inactivity gap that ends a session |
-| `web_analytics_retention_days` | `365` | Age at which raw events are rolled up and deleted |
+| `web_analytics_auto_prune` | `false` | Delete old raw events, inactive visitor profiles and recordings automatically, at the ages below. Off: nothing is deleted on its own |
+| `web_analytics_retention_days` | `365` | Age at which raw events and inactive visitor profiles are deleted once `web_analytics_auto_prune` is on (`0` keeps them) |
 | `web_analytics_track_interactions` | `true` | Record LiveView events as interactions |
 | `web_analytics_ignore_events` | `validate` | LiveView event names never recorded |
 | `web_analytics_event_params` | `tab, view, section, step, sort, filter, period` | Event parameters whose short values are kept |
@@ -818,7 +869,7 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_beacon_enabled` | `false` | Accept page views from the beacon / pixel endpoints |
 | `web_analytics_recording` | `false` | Record visits (pointer, clicks, hovers, scrolling) for replay |
 | `web_analytics_recording_sample` | `100` | Percent of visitors recorded, decided per visitor per day |
-| `web_analytics_recording_retention_days` | `30` | Age at which recordings are deleted |
+| `web_analytics_recording_retention_days` | `30` | Age at which recordings are deleted once `web_analytics_auto_prune` is on (`0` keeps them) |
 | `web_analytics_exclude_internal_network` | `true` | Leave internal-network traffic out of the statistics |
 | `web_analytics_exclude_admin` | `true` | Leave the site staff's visits out of the statistics |
 | `web_analytics_exclude_admin_network` | `true` | Leave visits from staff networks out of the statistics |
@@ -845,7 +896,7 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_alert_channels` | all | Channels a visitor alert fires for |
 | `web_analytics_alert_paths` | any | Landing pages a visitor alert fires for |
 | `web_analytics_alert_skip_users` | `true` | No visitor alerts for signed-in users |
-| `web_analytics_alert_max_per_hour` | `20` | Visitor alert cap (`0` = none) |
+| `web_analytics_alert_max_per_hour` | `20` | Hourly cap on visitor alerts, and separately on event alerts (`0` = none) |
 | `web_analytics_alert_events` | none | Event / interaction names that alert |
 
 Application config:
@@ -877,6 +928,11 @@ config :phoenix_kit_web_analytics, bot_pageviews_per_minute: 30
 # hidden before it counts as a second tab (ms).
 config :phoenix_kit_web_analytics, presence_reconnect_grace_ms: 10_000
 config :phoenix_kit_web_analytics, presence_supersede_ms: 30_000
+
+# The longest one statement of the rollup may run (ms, default 10 minutes;
+# inside the hourly pass it is the session's statement_timeout). The pass as
+# a whole may hold its connection for an hour, or this long if it is longer.
+config :phoenix_kit_web_analytics, rollup_timeout: 7_200_000
 
 # API requests kept per visitor a minute (four times that per network).
 config :phoenix_kit_web_analytics, api_events_per_minute: 60

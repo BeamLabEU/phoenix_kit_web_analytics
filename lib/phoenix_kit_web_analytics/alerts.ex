@@ -32,7 +32,8 @@ defmodule PhoenixKitWebAnalytics.Alerts do
     * **skip signed-in users** — on by default; your own users browsing are
       not news;
     * **hourly cap** — at most N visitor alerts per hour (default 20); the
-      next alert after a quiet spell says how many were held back.
+      next alert after a quiet spell says how many were held back. Event
+      alerts have a cap of the same size, counted apart.
 
   Beyond that, a person can pick an hourly or daily digest for the type in
   their own notification settings, which turns the stream into one summary.
@@ -58,6 +59,7 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
   import Ecto.Query
 
+  alias PhoenixKit.Activity.Entry
   alias PhoenixKit.Admin.Events
   alias PhoenixKit.Settings
   alias PhoenixKit.Users.Auth.User
@@ -327,15 +329,17 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
   defp maybe_alert(%Event{event_type: type, event_name: name} = event, _new?, config)
        when type in ["event", "interaction"] and is_binary(name) do
-    # The name is whatever the client sent (a LiveView event or a beacon), so
-    # it is cleaned for the text and the cap keeps a flood of forged ones from
-    # becoming a flood of notifications.
-    if config.events != [] and Config.excluded?(name, config.events) and
-         match?({:ok, _}, take_hourly_slot(config.max_per_hour, :event)) do
+    # The name (and the path) is whatever the client sent, a LiveView event or
+    # a beacon, so neither goes into the text: the text names the operator's
+    # own pattern that matched. The raw values stay in the metadata, for the
+    # linked session. The cap keeps a flood of forged ones from becoming a
+    # flood of notifications.
+    with pattern when is_binary(pattern) <- matching_pattern(name, config.events),
+         {:ok, held_back} <- take_hourly_slot(config.max_per_hour, :event) do
       deliver(@event_action,
         resource_type: "web_analytics_session",
         resource_uuid: event.session_id,
-        text: gettext("%{event} on %{path}", event: clean(name), path: clean(event.path)),
+        text: with_held_back(event_text(pattern), held_back),
         icon: "hero-bolt",
         link: Paths.session(event.session_id),
         metadata: %{"event" => name, "path" => event.path}
@@ -345,19 +349,36 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
   defp maybe_alert(_event, _new?, _config), do: :ok
 
+  defp matching_pattern(name, patterns),
+    do: Enum.find(patterns, &Config.excluded?(name, [&1]))
+
+  # An exact pattern is the event's own name, typed by the operator; a
+  # wildcard one names only the pattern, since the rest came from the client.
+  defp event_text(pattern) do
+    if String.ends_with?(pattern, "*"),
+      do: gettext("An event matching %{pattern}", pattern: clean(pattern)),
+      else: gettext("Event %{event}", event: clean(pattern))
+  end
+
+  defp with_held_back(text, 0), do: text
+
+  defp with_held_back(text, held_back),
+    do:
+      text <>
+        " · " <>
+        ngettext("(+%{count} more not shown)", "(+%{count} more not shown)", held_back)
+
   defp send_visitor_alert(event, held_back) do
     text =
       [
-        gettext("New visitor from %{source} on %{path}",
-          source: source_label(event),
-          path: clean(event.path)
-        ),
-        client_label(event),
-        held_back > 0 &&
-          ngettext("(+%{count} more not shown)", "(+%{count} more not shown)", held_back)
+        # No path: the client sends it (a beacon can send any text), and alert
+        # text never carries visitor input. The linked session shows it.
+        gettext("New visitor from %{source}", source: source_label(event)),
+        client_label(event)
       ]
       |> Enum.filter(&(is_binary(&1) and &1 != ""))
       |> Enum.join(" · ")
+      |> with_held_back(held_back)
 
     deliver(@visitor_action,
       resource_type: "web_analytics_session",
@@ -441,10 +462,15 @@ defmodule PhoenixKitWebAnalytics.Alerts do
   defp bucket_keys(:event), do: {:sent_event, :held_back_event}
 
   # A name a person can read in a sentence. `referrer_source` is a known
-  # site's name ("Google") or, with a campaign, the visitor's own `utm_source`
-  # — so anything that isn't a short plain name is not quoted: a link anyone
-  # can craft must not be able to put its own sentence into a notification.
+  # site's name ("Google"), a referring host, or, with a campaign, the
+  # `utm_source` of the link the visitor came by. A link anyone can craft must
+  # not be able to put its own words into a notification, so a campaign is
+  # never named, and anything else that isn't a short plain name isn't either.
   @plain_name ~r/\A[\p{L}\p{N} ._-]{1,40}\z/u
+
+  defp source_label(%Event{referrer_source: source, utm_source: source})
+       when is_binary(source),
+       do: gettext("a campaign")
 
   defp source_label(%Event{referrer_source: source} = event) when is_binary(source) do
     if Regex.match?(@plain_name, source),
@@ -462,8 +488,8 @@ defmodule PhoenixKitWebAnalytics.Alerts do
     end
   end
 
-  # Text from the visitor's side (a path, an event name) shown in a
-  # notification: no control characters or line breaks, bounded.
+  # Text shown in a notification: no control characters or line breaks,
+  # bounded.
   defp clean(text) when is_binary(text) do
     text
     |> String.replace(~r/[\p{C}\p{Z}]+/u, " ")
@@ -499,7 +525,8 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
       already_sent? =
         repo.exists?(
-          from(a in "phoenix_kit_activities",
+          # Through core's schema, which carries the install's prefix.
+          from(a in Entry,
             where:
               a.action == ^@signup_action and
                 a.resource_uuid == type(^user_uuid, Ecto.UUID)

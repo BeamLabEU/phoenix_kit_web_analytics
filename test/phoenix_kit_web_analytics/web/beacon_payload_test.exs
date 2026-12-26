@@ -266,6 +266,20 @@ defmodule PhoenixKitWebAnalytics.Web.BeaconPayloadTest do
       assert DateTime.diff(DateTime.utc_now(), hit.inserted_at, :second) in 0..5
     end
 
+    # Found in review: a page loaded in a background tab and looked at later
+    # was anchored at now - visible time, after its own page view.
+    test "the page's age, when sent, anchors the leave rather than the visible time" do
+      hit =
+        BeaconPayload.to_hit(request(), %{"e" => "leave", "ms" => 20_000, "a" => 45 * 60_000})
+
+      assert hit.engaged_ms == 20_000
+      assert DateTime.diff(hit.inserted_at, hit.session_anchor, :millisecond) == 45 * 60_000
+
+      # An age below the visible time is not believed.
+      hit = BeaconPayload.to_hit(request(), %{"e" => "leave", "ms" => 20_000, "a" => 5})
+      assert DateTime.diff(hit.inserted_at, hit.session_anchor, :millisecond) == 20_000
+    end
+
     test "engaged time is clamped to four hours, and the anchor with it" do
       hit = BeaconPayload.to_hit(request(), %{"e" => "leave", "ms" => 99_999_999_999})
 

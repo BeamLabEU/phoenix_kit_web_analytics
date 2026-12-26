@@ -274,7 +274,18 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
         </div>
       </div>
 
-      <.automated_card id="bots-automated" automated={@automated} />
+      <%!-- Read from the report rollups, which know nothing of profiles: the
+           period applies, the level buttons, the group view and the
+           narrowing filters do not. --%>
+      <.automated_card
+        id="bots-automated"
+        automated={@automated}
+        note={
+          gettext(
+            "Follows the period only, not the other choices on this page: every visit the bot rules took out of the reports."
+          )
+        }
+      />
 
       <.empty_state
         :if={@total == 0}

@@ -19,7 +19,11 @@ defmodule PhoenixKitWebAnalytics.Admin do
 
   @module_key "web_analytics"
 
-  @type opts :: [actor_uuid: String.t() | nil]
+  @type opts :: [
+          actor_uuid: String.t() | nil,
+          actor_ip: :inet.ip_address() | nil,
+          loaded: %{String.t() => String.t() | nil} | nil
+        ]
 
   @booleans [
     :respect_dnt,
@@ -50,14 +54,16 @@ defmodule PhoenixKitWebAnalytics.Admin do
     rate_limit: Enum.map(Config.rate_limit_modes(), &Atom.to_string/1)
   }
   @alert_booleans [:visitors, :signups, :skip_users]
-  @lists [:exclude_paths, :ignore_events, :event_params, :track_api_paths]
+  @lists [:track_api_paths]
+  # Lists whose unset key is a default: an emptied field saves "-" (none).
+  @defaulted_lists [:exclude_paths, :ignore_events, :event_params]
   @max_setting_length 1000
   @alert_lists [:paths, :events]
   @integers %{
     session_timeout: {1, 1440},
     retention_days: {0, 3650},
     recording_sample: {1, 100},
-    recording_retention_days: {1, 3650},
+    recording_retention_days: {0, 3650},
     admin_network_hours: {0, 720}
   }
 
@@ -81,11 +87,29 @@ defmodule PhoenixKitWebAnalytics.Admin do
   not one transaction on purpose: core announces each setting change (cache,
   history, broadcast) as its write returns, so wrapping them would announce
   values that weren't committed yet.
+
+  Options besides `:actor_uuid`:
+
+    * `:actor_ip` — the saving admin's address. A Blocked networks list that
+      covers it is refused as `{:error, [:blocked_networks_self]}`: saving it
+      would answer the admin's own next request with a 403. Without an
+      address the list saves as before.
+    * `:loaded` — the stored values the form was rendered from
+      (`settings_snapshot/0`). A field whose stored value moved since then
+      (another admin saved it) is written only when this form changed it, so
+      a stale tab no longer puts back the old values of fields nobody
+      touched in it.
   """
   @spec save_settings(map(), opts()) :: {:ok, [String.t()]} | {:error, [atom()] | :not_saved}
   def save_settings(params, opts \\ []) when is_map(params) do
-    with {:ok, writes} <- validate(params) do
-      changes = Enum.reject(writes, fn {key, value} -> unchanged?(key, value) end)
+    with {:ok, writes} <- validate(params),
+         :ok <- refuse_self_block(writes, Keyword.get(opts, :actor_ip)) do
+      loaded = Keyword.get(opts, :loaded)
+
+      changes =
+        Enum.reject(writes, fn {key, value} ->
+          unchanged?(key, value) or untouched_stale?(key, value, loaded)
+        end)
 
       changes |> write_all(opts) |> after_save(opts)
     end
@@ -227,6 +251,7 @@ defmodule PhoenixKitWebAnalytics.Admin do
   defp field_specs(keys, alert_keys) do
     Enum.map(@booleans, &{&1, Map.fetch!(keys, &1), :boolean}) ++
       Enum.map(@lists, &{&1, Map.fetch!(keys, &1), :text}) ++
+      Enum.map(@defaulted_lists, &{&1, Map.fetch!(keys, &1), :roles}) ++
       Enum.map(@integers, fn {field, range} ->
         {field, Map.fetch!(keys, field), {:integer, range}}
       end) ++
@@ -242,7 +267,10 @@ defmodule PhoenixKitWebAnalytics.Admin do
         {:blocked_networks, keys.blocked_networks,
          {:networks, {:blocked_networks_wide, :blocked_networks_long}}},
         {:alert_max_per_hour, alert_keys.max_per_hour, {:integer, {0, 10_000}}},
-        {:alert_channels, alert_keys.channels, :channels}
+        {:alert_channels, alert_keys.channels, :channels},
+        # Last on purpose: writes stop at the first failure, so automatic
+        # deletion is switched on only after the ages it will use are saved.
+        {:auto_prune, keys.auto_prune, :boolean}
       ]
   end
 
@@ -262,8 +290,9 @@ defmodule PhoenixKitWebAnalytics.Admin do
 
   defp cast(:text, _value, _params), do: :error
 
-  # "-" is "no staff roles": an emptied field must not read as "unset",
-  # which is the default (Owner, Admin).
+  # "-" is "none": an emptied field must not read as "unset", which is the
+  # default (staff roles Owner, Admin; the default exclusions, ignored events
+  # and kept event values).
   defp cast(:roles, nil, _params), do: :skip
 
   defp cast(:roles, value, params) when is_binary(value) do
@@ -334,6 +363,63 @@ defmodule PhoenixKitWebAnalytics.Admin do
   end
 
   defp cast(:channels, _values, _params), do: :error
+
+  @doc """
+  The stored values the settings form renders, by setting key, for
+  `save_settings/2`'s `:loaded` option.
+  """
+  @spec settings_snapshot() :: %{String.t() => String.t() | nil}
+  def settings_snapshot do
+    keys = field_specs(Config.setting_keys(), Alerts.setting_keys()) |> Enum.map(&elem(&1, 1))
+    stored = Settings.get_settings_cached(keys, %{})
+    Map.new(keys, &{&1, Map.get(stored, &1)})
+  rescue
+    _ -> %{}
+  end
+
+  defp refuse_self_block(_writes, nil), do: :ok
+
+  defp refuse_self_block(writes, ip) when is_tuple(ip) do
+    key = Config.setting_keys().blocked_networks
+
+    case List.keyfind(writes, key, 0) do
+      {^key, value} ->
+        entries = String.split(value, "\n", trim: true)
+
+        if PhoenixKitWebAnalytics.InternalTraffic.listed?(ip, entries, :blocked_networks_check),
+          do: {:error, [:blocked_networks_self]},
+          else: :ok
+
+      nil ->
+        :ok
+    end
+  end
+
+  defp refuse_self_block(_writes, _ip), do: :ok
+
+  # The stored value moved since the form was rendered (another admin, or
+  # another tab, saved it): the submitted value is this form's only when it
+  # differs from what the form was rendered with. Rendered over an unset key
+  # the form shows a default, so there an unchanged default can't be told
+  # from an edit; the newer stored value wins.
+  defp untouched_stale?(_key, _value, loaded) when not is_map(loaded), do: false
+
+  defp untouched_stale?(key, value, loaded) do
+    case Map.fetch(loaded, key) do
+      :error ->
+        false
+
+      {:ok, rendered} ->
+        current = stored(key)
+        current != rendered and (is_nil(rendered) or value == rendered)
+    end
+  end
+
+  defp stored(key) do
+    Settings.get_setting(key, nil)
+  rescue
+    _ -> nil
+  end
 
   # A blank text field over an unset key is not a change either.
   defp unchanged?(key, value) do

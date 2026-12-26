@@ -112,9 +112,11 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
       assert row.resource_type == "web_analytics_settings"
     end
 
+    # A list whose unset key is empty; the defaulted lists (exclusions,
+    # ignored events, kept values) save an emptied field as "-" instead.
     test "a blank text field over an unset key is not a change", %{actor: actor} do
-      assert {:ok, []} = Admin.save_settings(%{"exclude_paths" => "   "}, actor_uuid: actor)
-      assert read(@exclude_key) == nil
+      assert {:ok, []} = Admin.save_settings(%{"track_api_paths" => "   "}, actor_uuid: actor)
+      assert read("web_analytics_track_api_paths") == nil
       refute_activity_logged("settings.updated")
     end
 
@@ -196,6 +198,85 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
     end
   end
 
+  describe "save_settings/2 blocked networks covering the admin" do
+    @blocked_key "web_analytics_blocked_networks_secret"
+
+    test "a list that covers the saving admin's address is refused", %{actor: actor} do
+      params = %{"blocked_networks" => "203.0.113.0/24"}
+
+      assert {:error, [:blocked_networks_self]} =
+               Admin.save_settings(params, actor_uuid: actor, actor_ip: {203, 0, 113, 9})
+
+      assert read(@blocked_key) == nil
+    end
+
+    test "a list that misses it, or an unknown address, saves", %{actor: actor} do
+      params = %{"blocked_networks" => "203.0.113.0/24"}
+
+      assert {:ok, [@blocked_key]} =
+               Admin.save_settings(params, actor_uuid: actor, actor_ip: {198, 51, 100, 7})
+
+      assert read(@blocked_key) == "203.0.113.0/24"
+
+      assert {:ok, _} =
+               Admin.save_settings(%{"blocked_networks" => "198.51.100.0/24"},
+                 actor_uuid: actor,
+                 actor_ip: nil
+               )
+    end
+  end
+
+  describe "save_settings/2 from a stale form (:loaded)" do
+    test "a field another admin changed since load is not put back", %{actor: actor} do
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "90"}, actor_uuid: actor)
+      clear_settings_cache()
+      loaded = Admin.settings_snapshot()
+
+      # Another admin shortens retention after this form was rendered.
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "30"}, actor_uuid: actor)
+      clear_settings_cache()
+
+      # The stale form submits its rendered retention (90) and a real edit.
+      params = %{"retention_days" => "90", "session_timeout" => "45"}
+      assert {:ok, changed} = Admin.save_settings(params, actor_uuid: actor, loaded: loaded)
+
+      assert changed == [@timeout_key]
+      assert read(@retention_key) == "30"
+      assert read(@timeout_key) == "45"
+    end
+
+    test "a field this form changed is still written over a newer value", %{actor: actor} do
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "90"}, actor_uuid: actor)
+      clear_settings_cache()
+      loaded = Admin.settings_snapshot()
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "30"}, actor_uuid: actor)
+      clear_settings_cache()
+
+      assert {:ok, [@retention_key]} =
+               Admin.save_settings(%{"retention_days" => "120"},
+                 actor_uuid: actor,
+                 loaded: loaded
+               )
+
+      assert read(@retention_key) == "120"
+    end
+
+    test "a field unset at load and set since keeps the newer value", %{actor: actor} do
+      clear_settings_cache()
+      loaded = Admin.settings_snapshot()
+      {:ok, _} = Admin.save_settings(%{"retention_days" => "30"}, actor_uuid: actor)
+      clear_settings_cache()
+
+      assert {:ok, []} =
+               Admin.save_settings(%{"retention_days" => "365"},
+                 actor_uuid: actor,
+                 loaded: loaded
+               )
+
+      assert read(@retention_key) == "30"
+    end
+  end
+
   describe "save_settings/2 recording and bot settings" do
     test "are saved, and out-of-range numbers refused by name" do
       assert {:ok, changed} =
@@ -215,10 +296,44 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
       assert {:error, fields} =
                Admin.save_settings(%{
                  "recording_sample" => "0",
-                 "recording_retention_days" => "0"
+                 "recording_retention_days" => "-1"
                })
 
       assert Enum.sort(fields) == [:recording_retention_days, :recording_sample]
+    end
+
+    test "0 days keeps recordings forever, so it is accepted" do
+      assert {:ok, _} = Admin.save_settings(%{"recording_retention_days" => "0"})
+      assert read("web_analytics_recording_retention_days") == "0"
+    end
+  end
+
+  describe "save_settings/2 automatic deletion" do
+    test "a form save without the box leaves it off" do
+      assert {:ok, _} =
+               Admin.save_settings(%{
+                 "_form" => "settings",
+                 "retention_days" => "365",
+                 "recording_retention_days" => "30"
+               })
+
+      assert read("web_analytics_auto_prune") == "false"
+      refute PhoenixKitWebAnalytics.Config.auto_prune?()
+    end
+
+    test "is written after the ages it will use" do
+      assert {:ok, changed} =
+               Admin.save_settings(%{
+                 "_form" => "settings",
+                 "auto_prune" => "true",
+                 "retention_days" => "90",
+                 "recording_retention_days" => "14"
+               })
+
+      assert List.last(changed) == "web_analytics_auto_prune"
+      assert "web_analytics_retention_days" in changed
+      assert "web_analytics_recording_retention_days" in changed
+      assert read("web_analytics_auto_prune") == "true"
     end
   end
 
@@ -279,6 +394,30 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
       assert read("web_analytics_internal_roles") == "-"
       # Saving the empty field again is no change.
       assert {:ok, []} = Admin.save_settings(%{"internal_roles" => ""})
+    end
+
+    # Found in review: emptying these saved nothing (or NULL), and the
+    # defaults came back.
+    test "an emptied list with a default means none, not the default" do
+      enable_tracking()
+
+      assert {:ok, changed} =
+               Admin.save_settings(%{
+                 "exclude_paths" => "",
+                 "ignore_events" => "",
+                 "event_params" => " "
+               })
+
+      assert Enum.sort(changed) ==
+               ~w(web_analytics_event_params web_analytics_exclude_paths web_analytics_ignore_events)
+
+      clear_settings_cache()
+      config = Config.collection_config()
+      assert config.exclusions == []
+      assert config.ignore_events == []
+      assert config.event_params == []
+      assert Config.exclude_paths_raw() == ""
+      refute Config.excluded?("/admin/users", config.exclusions)
     end
 
     test "out-of-range hours are refused by name" do

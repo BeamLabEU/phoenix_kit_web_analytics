@@ -383,11 +383,12 @@ defmodule PhoenixKitWebAnalytics.Collector do
 
   defp campaign_only(_params), do: %{}
 
-  # Without `"lv"`: the view is its own visitor, so the live connection that
-  # follows the page can never be matched to it, and the no-JavaScript
-  # judgement (`BotSignals`) would call every such view a bot's.
+  # Without `"lv"` / `"js"`: the view is its own visitor, so the live
+  # connection or client-script report that follows the page can never be
+  # matched to it, and the no-JavaScript judgement (`BotSignals`) would call
+  # every such view a bot's.
   defp anonymous_metadata(metadata) when is_map(metadata),
-    do: metadata |> Map.delete("lv") |> Map.put("anon", true)
+    do: metadata |> Map.drop(["lv", "js"]) |> Map.put("anon", true)
 
   defp anonymous_metadata(_metadata), do: %{"anon" => true}
 
@@ -716,15 +717,25 @@ defmodule PhoenixKitWebAnalytics.Collector do
   # An anchored (late) hit looks only up to its anchor: a leave for a page
   # opened at t0 must join t0's session, not a newer one the visitor started
   # since.
+  #
+  # Such a leave is stored at its own (late) time in its page's session, which
+  # may have expired long ago. So an un-anchored hit prefers the newest
+  # non-leave row: a late leave must not pull every later hit back into the
+  # old visit. A leave still decides when it is the only row in the window (a
+  # page read past the timeout and then closed keeps its visit going).
+  #
+  # Inside the hit's transaction the read runs under a savepoint: a failed
+  # query would otherwise abort the transaction, and the insert after the
+  # fallback below would fail with it.
   defp stitch(visitor_id, timeout_minutes, now, site, opts \\ []) do
     cutoff = DateTime.add(now, -timeout_minutes * 60, :second)
+    anchored? = Keyword.get(opts, :anchored?, false)
 
     query =
       from(e in Event,
         where: e.visitor_id == ^visitor_id and e.inserted_at >= ^cutoff,
         # An API request belongs to no visit (see insert_api/5).
         where: e.event_type != "api",
-        order_by: [desc: e.inserted_at],
         limit: 1,
         select: %{
           session_id: e.session_id,
@@ -734,9 +745,12 @@ defmodule PhoenixKitWebAnalytics.Collector do
         }
       )
       |> where_site(site)
-      |> until_anchor(now, Keyword.get(opts, :anchored?, false))
+      |> until_anchor(now, anchored?)
+      |> stitch_order(anchored?)
 
-    case repo().one(query) do
+    query_opts = if repo().in_transaction?(), do: [mode: :savepoint], else: []
+
+    case repo().one(query, query_opts) do
       nil -> new_session()
       previous -> Map.merge(previous, %{new?: false, flags: previous.flags || 0})
     end
@@ -749,6 +763,12 @@ defmodule PhoenixKitWebAnalytics.Collector do
 
   defp new_session,
     do: %{session_id: UUIDv7.generate(), language: nil, bot: nil, flags: 0, new?: true}
+
+  defp stitch_order(query, true), do: order_by(query, [e], desc: e.inserted_at)
+
+  defp stitch_order(query, false) do
+    order_by(query, [e], asc: fragment("? = 'leave'", e.event_type), desc: e.inserted_at)
+  end
 
   defp until_anchor(query, _anchor, false), do: query
 

@@ -149,6 +149,31 @@ defmodule PhoenixKitWebAnalytics.TrafficFlagsReportsTest do
       assert {[%{entry_path: "/clean-now"}], _next} = Reports.recent_sessions(60, limit: 1)
     end
 
+    # Found in review: a few busy visits used up every hit read, and the
+    # quieter visits behind them were left off with no older page.
+    test "visits behind busy ones are a page further on, each shown once" do
+      busy = UUIDv7.generate()
+      now = DateTime.utc_now()
+
+      for s <- 0..44 do
+        insert_event(%{
+          visitor_id: "busy",
+          session_id: busy,
+          event_type: if(s == 44, do: "pageview", else: "interaction"),
+          event_name: if(s == 44, do: nil, else: "click"),
+          inserted_at: DateTime.add(now, -s, :second)
+        })
+      end
+
+      insert_event(%{visitor_id: "quiet", path: "/quiet", inserted_at: DateTime.add(now, -120)})
+
+      assert {[%{session_id: ^busy}], %DateTime{} = next} =
+               Reports.recent_sessions(60, limit: 1, excluded_flags: 0)
+
+      assert {[%{entry_path: "/quiet"}], nil} =
+               Reports.recent_sessions(60, limit: 1, before: next, excluded_flags: 0)
+    end
+
     test "the active visitor count leaves them out" do
       insert_event(%{visitor_id: "now-clean", inserted_at: DateTime.utc_now()})
       insert_event(%{visitor_id: "now-admin", traffic_flags: 2, inserted_at: DateTime.utc_now()})

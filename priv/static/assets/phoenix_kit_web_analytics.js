@@ -160,6 +160,9 @@ window.PhoenixKitWebAnalyticsHooks = window.PhoenixKitWebAnalyticsHooks || {};
   var maxScroll = 0;
   var visibleMs = 0;
   var visibleSince = document.visibilityState === "visible" ? Date.now() : null;
+  // When the page opened, visible or not: the server files the leave under
+  // the visit this page view started.
+  var openedAt = Date.now();
   var reported = false;
   var ticking = false;
 
@@ -203,6 +206,7 @@ window.PhoenixKitWebAnalyticsHooks = window.PhoenixKitWebAnalyticsHooks || {};
     maxScroll = 0;
     visibleMs = 0;
     visibleSince = document.visibilityState === "visible" ? Date.now() : null;
+    openedAt = Date.now();
     reported = false;
     measureScroll();
   }
@@ -215,7 +219,7 @@ window.PhoenixKitWebAnalyticsHooks = window.PhoenixKitWebAnalyticsHooks || {};
     if (liveViewPage()) {
       if (maxScroll > 0) send({ e: "scroll", sd: maxScroll, p: path || here() });
     } else {
-      send({ e: "leave", ms: visibleTime(), sd: maxScroll, p: path || here() });
+      send({ e: "leave", ms: visibleTime(), a: Date.now() - openedAt, sd: maxScroll, p: path || here() });
     }
     reported = true;
   }
