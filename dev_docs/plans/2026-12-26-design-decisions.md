@@ -15,7 +15,7 @@ Panel: codex (GPT-6.3-Astra), grok (Grok 4.7), agy (Gemini 4 Neon, told to use n
 
 ## Final round (2026-12-26): items escalated to Max, decided with the panel
 
-Max's rule for this round: no automatic delete is on by default; any delete is opted into, and an upgrade never starts deleting on its own. Panel: codex, grok, vibe, kimi agreed on WA3 option (c); agy returned no answer.
+Max's rule for this round: no automatic delete is on by default; any delete is opted into, and an upgrade never starts deleting on its own. Panel: all five seats (codex, grok, agy, vibe, kimi) agreed on WA3 option (c).
 
 | # | Question | Decision | Why | Built |
 |---|---|---|---|---|
