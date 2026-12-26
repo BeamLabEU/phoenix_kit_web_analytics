@@ -572,6 +572,54 @@ defmodule PhoenixKitWebAnalytics.CollectorTest do
 
       assert leave.session_id == first.session_id
     end
+
+    # Found in review: the late leave above is stored at its own time in the
+    # old session, so the next un-anchored hit found it as the visitor's
+    # newest row and joined the expired visit instead of the one just begun.
+    test "a hit after a late leave stays in the visit that has just started" do
+      now = DateTime.utc_now()
+      t0 = DateTime.add(now, -60 * 60, :second)
+
+      assert {:ok, first} = Collector.track(hit(%{inserted_at: t0}))
+
+      assert {:ok, second} =
+               Collector.track(hit(%{path: "/blog", inserted_at: DateTime.add(now, -5, :second)}))
+
+      refute second.session_id == first.session_id
+
+      assert {:ok, leave} =
+               Collector.track(
+                 hit(%{
+                   event_type: "leave",
+                   session_anchor: t0,
+                   inserted_at: DateTime.add(now, -2, :second)
+                 })
+               )
+
+      assert leave.session_id == first.session_id
+
+      assert {:ok, third} = Collector.track(hit(%{path: "/docs", inserted_at: now}))
+      assert third.session_id == second.session_id
+    end
+
+    test "a leave alone in the window still keeps its visit going" do
+      now = DateTime.utc_now()
+      opened = DateTime.add(now, -45 * 60, :second)
+
+      assert {:ok, page} = Collector.track(hit(%{inserted_at: opened}))
+
+      assert {:ok, _leave} =
+               Collector.track(
+                 hit(%{
+                   event_type: "leave",
+                   session_anchor: opened,
+                   inserted_at: DateTime.add(now, -10 * 60, :second)
+                 })
+               )
+
+      assert {:ok, next} = Collector.track(hit(%{path: "/docs", inserted_at: now}))
+      assert next.session_id == page.session_id
+    end
   end
 
   describe "session_anchor (continued)" do
