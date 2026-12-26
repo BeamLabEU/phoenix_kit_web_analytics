@@ -639,7 +639,8 @@ and the platform can tie it to its own user. It is stored so the visit is
 attributed to the ad, and so a host can report a conversion back to the
 platform against it. The module itself never sends it anywhere. Whether such
 a report is allowed — consent, your privacy notice — is the host's call. Like
-every event column, it is deleted by the retention pass.
+every event column, it is deleted by the retention pass, once automatic
+deletion is on.
 
 A **signed-in** visitor's hits carry their account id, which is what lets you
 follow a user's visits; anonymous visitors stay anonymous.
@@ -679,7 +680,8 @@ of them off until switched on:
 They are written to one row per visitor ID
 (`phoenix_kit_web_analytics_visitor_profiles`) when a visit starts, never to
 the event rows, and shown on the visit's page. A row goes when its visitor
-hasn't been seen for `web_analytics_retention_days`. Switching a setting off
+hasn't been seen for `web_analytics_retention_days`, once automatic deletion
+is on (see [Data growth and retention](#data-growth-and-retention)). Switching a setting off
 stops it being recorded; `PhoenixKitWebAnalytics.Admin.forget_profiles/2` removes
 what is already stored (`:ip`, `:user_agent`, `:headers`, `:network`,
 `:signals` or `:all`), along with the bot reasons that were read from it.
@@ -808,18 +810,27 @@ An hourly background pass:
    breakdowns (pages, sources, devices, events … — the 5,000 most visited
    values per breakdown and day; tracked with a "rolled up through" date, and
    re-rolled in the three hours after the day ends to catch late hits), then
-2. **prunes** raw events past the retention window (365 days by default; `0`
-   disables pruning), in batches, and never past the last rolled-up day, and
-   recordings past theirs (30 days by default).
+2. **prunes**, only if you switched **Delete old data automatically** on
+   (Settings → Collection, `web_analytics_auto_prune`): raw events past
+   "Keep raw events" (365 days suggested; `0` keeps them), in batches and
+   never past the last rolled-up day, visitor profiles not seen for as long,
+   and recordings past "Keep recordings" (30 days suggested; `0` keeps them).
 
-One pass runs at a time across all nodes (a database lock), "Run now" in
-Settings included.
+**Nothing is deleted automatically by default.** The switch is off on every
+install, including one upgraded from a version that pruned by default, and
+whatever ages are stored: saving the settings form wrote those, which is not
+a request to delete. Until you tick it, raw events, profiles and recordings
+stay stored and the table grows (the stored-data figures in Settings show by
+how much). Daily totals are always kept.
 
-The hourly pass runs only while tracking is on. With tracking turned off
-nothing is rolled up or pruned on its own: recordings, profiles and raw events
-stay stored past their retention ages until tracking is turned back on (the
-first pass then prunes everything already past its age), or until "Roll up &
-prune now" in Settings runs a pass by hand.
+With the switch on, the pass prunes also while tracking is off: turning
+tracking off stops collection, not the deletion you asked for. With it off,
+the pass only rolls up, and only while tracking is on. "Roll up & prune now"
+in Settings is a button a person clicks: it prunes by the ages set, whether
+or not the switch is on (its confirmation says what it will delete).
+
+One pass runs at a time across all nodes (a database lock), "Roll up & prune
+now" included.
 
 Reports read finished days from those rollups and only today from raw events,
 so a year's report costs about what a day's does, and pruned days keep their
@@ -849,7 +860,8 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_detect_bots` | `true` | Also spot bots by behaviour (automation flag, speed, no JavaScript) |
 | `web_analytics_exclude_paths` | `/admin`, `/admin/*`, `/dev`, `/dev/*`, `/phoenix`, `/phoenix/*`, `/phoenix_kit*`, `/live`, `/live/*` (until the field is saved) | Path patterns to ignore (trailing `*` = prefix; also matched past a leading locale, `/et/admin`) |
 | `web_analytics_session_timeout_minutes` | `30` | Inactivity gap that ends a session |
-| `web_analytics_retention_days` | `365` | Age at which raw events are rolled up and deleted |
+| `web_analytics_auto_prune` | `false` | Delete old raw events, inactive visitor profiles and recordings automatically, at the ages below. Off: nothing is deleted on its own |
+| `web_analytics_retention_days` | `365` | Age at which raw events and inactive visitor profiles are deleted once `web_analytics_auto_prune` is on (`0` keeps them) |
 | `web_analytics_track_interactions` | `true` | Record LiveView events as interactions |
 | `web_analytics_ignore_events` | `validate` | LiveView event names never recorded |
 | `web_analytics_event_params` | `tab, view, section, step, sort, filter, period` | Event parameters whose short values are kept |
@@ -857,7 +869,7 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_beacon_enabled` | `false` | Accept page views from the beacon / pixel endpoints |
 | `web_analytics_recording` | `false` | Record visits (pointer, clicks, hovers, scrolling) for replay |
 | `web_analytics_recording_sample` | `100` | Percent of visitors recorded, decided per visitor per day |
-| `web_analytics_recording_retention_days` | `30` | Age at which recordings are deleted |
+| `web_analytics_recording_retention_days` | `30` | Age at which recordings are deleted once `web_analytics_auto_prune` is on (`0` keeps them) |
 | `web_analytics_exclude_internal_network` | `true` | Leave internal-network traffic out of the statistics |
 | `web_analytics_exclude_admin` | `true` | Leave the site staff's visits out of the statistics |
 | `web_analytics_exclude_admin_network` | `true` | Leave visits from staff networks out of the statistics |
