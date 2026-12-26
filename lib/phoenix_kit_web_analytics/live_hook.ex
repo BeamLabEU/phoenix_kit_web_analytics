@@ -290,8 +290,11 @@ defmodule PhoenixKitWebAnalytics.LiveHook do
         ) ::
           {:cont, Phoenix.LiveView.Socket.t()}
   def on_mount(:track_navigation, _params, session, socket) do
-    if Phoenix.LiveView.connected?(socket) and not opted_out?(session) and
-         not prerendering?(socket) do
+    # A LiveView rendered outside the router (live_render from a controller)
+    # has no router, and LiveView refuses a handle_params hook there; the
+    # plug already counted its page load.
+    if Phoenix.LiveView.connected?(socket) and not is_nil(socket.router) and
+         not opted_out?(session) and not prerendering?(socket) do
       mount_connected(socket, session)
     else
       # The plug owns the dead render; an unactivated prerender has no
