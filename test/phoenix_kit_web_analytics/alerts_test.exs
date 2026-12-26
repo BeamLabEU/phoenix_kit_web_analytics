@@ -334,6 +334,31 @@ defmodule PhoenixKitWebAnalytics.AlertsTest do
       assert row.metadata["notification_link"] =~ event.session_id
     end
 
+    # Found in review: the event alerts' held-back count was taken from the
+    # table and dropped.
+    test "the first event alert after a held-back spell says how many were not shown" do
+      start_supervised!(Alerts)
+      :ets.insert(@alerts_table, {:held_back_event, 3})
+
+      event = %Event{
+        event_type: "event",
+        event_name: "order.placed",
+        path: "/checkout",
+        session_id: UUIDv7.generate()
+      }
+
+      Alerts.event_recorded(event, false)
+      Alerts.event_recorded(event, false)
+
+      texts =
+        "web_analytics.event_alert"
+        |> activities()
+        |> Enum.map(& &1.metadata["notification_text"])
+
+      assert Enum.count(texts, &(&1 =~ "(+3 more not shown)")) == 1
+      assert length(texts) == 2
+    end
+
     test "a listed interaction (prefix pattern) alerts; an unlisted one doesn't" do
       Alerts.event_recorded(
         %Event{

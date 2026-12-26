@@ -227,7 +227,7 @@ switch a type to an hourly or daily digest.
 Visitor alerts are off by default and have filters, because one per visitor is
 a flood on any real site: only certain channels, only certain landing pages,
 skip signed-in users, and an hourly cap (the next alert says how many were
-held back). Alert text never contains an email address or anything a visitor
+held back). Event alerts have a cap of the same size, counted apart. Alert text never contains an email address or anything a visitor
 typed.
 
 ## PhoenixKit Console
@@ -867,7 +867,7 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_alert_channels` | all | Channels a visitor alert fires for |
 | `web_analytics_alert_paths` | any | Landing pages a visitor alert fires for |
 | `web_analytics_alert_skip_users` | `true` | No visitor alerts for signed-in users |
-| `web_analytics_alert_max_per_hour` | `20` | Visitor alert cap (`0` = none) |
+| `web_analytics_alert_max_per_hour` | `20` | Hourly cap on visitor alerts, and separately on event alerts (`0` = none) |
 | `web_analytics_alert_events` | none | Event / interaction names that alert |
 
 Application config:

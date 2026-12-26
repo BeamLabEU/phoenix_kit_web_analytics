@@ -32,7 +32,8 @@ defmodule PhoenixKitWebAnalytics.Alerts do
     * **skip signed-in users** — on by default; your own users browsing are
       not news;
     * **hourly cap** — at most N visitor alerts per hour (default 20); the
-      next alert after a quiet spell says how many were held back.
+      next alert after a quiet spell says how many were held back. Event
+      alerts have a cap of the same size, counted apart.
 
   Beyond that, a person can pick an hourly or daily digest for the type in
   their own notification settings, which turns the stream into one summary.
@@ -331,12 +332,16 @@ defmodule PhoenixKitWebAnalytics.Alerts do
     # The name is whatever the client sent (a LiveView event or a beacon), so
     # it is cleaned for the text and the cap keeps a flood of forged ones from
     # becoming a flood of notifications.
-    if config.events != [] and Config.excluded?(name, config.events) and
-         match?({:ok, _}, take_hourly_slot(config.max_per_hour, :event)) do
+    with true <- config.events != [] and Config.excluded?(name, config.events),
+         {:ok, held_back} <- take_hourly_slot(config.max_per_hour, :event) do
       deliver(@event_action,
         resource_type: "web_analytics_session",
         resource_uuid: event.session_id,
-        text: gettext("%{event} on %{path}", event: clean(name), path: clean(event.path)),
+        text:
+          with_held_back(
+            gettext("%{event} on %{path}", event: clean(name), path: clean(event.path)),
+            held_back
+          ),
         icon: "hero-bolt",
         link: Paths.session(event.session_id),
         metadata: %{"event" => name, "path" => event.path}
@@ -346,6 +351,14 @@ defmodule PhoenixKitWebAnalytics.Alerts do
 
   defp maybe_alert(_event, _new?, _config), do: :ok
 
+  defp with_held_back(text, 0), do: text
+
+  defp with_held_back(text, held_back),
+    do:
+      text <>
+        " · " <>
+        ngettext("(+%{count} more not shown)", "(+%{count} more not shown)", held_back)
+
   defp send_visitor_alert(event, held_back) do
     text =
       [
@@ -353,12 +366,11 @@ defmodule PhoenixKitWebAnalytics.Alerts do
           source: source_label(event),
           path: clean(event.path)
         ),
-        client_label(event),
-        held_back > 0 &&
-          ngettext("(+%{count} more not shown)", "(+%{count} more not shown)", held_back)
+        client_label(event)
       ]
       |> Enum.filter(&(is_binary(&1) and &1 != ""))
       |> Enum.join(" · ")
+      |> with_held_back(held_back)
 
     deliver(@visitor_action,
       resource_type: "web_analytics_session",

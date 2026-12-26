@@ -1209,19 +1209,6 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               checked={@alerts.skip_users?}
               label={gettext("Skip signed-in users")}
             />
-
-            <.input
-              type="number"
-              id="alert_max_per_hour"
-              name="alert_max_per_hour"
-              label={gettext("Alerts per hour, at most")}
-              value={@alerts.max_per_hour}
-              min="0"
-              max="10000"
-            />
-            <p class="-mt-2 text-xs text-base-content/50">
-              {gettext("Beyond this, the next alert says how many were held back. 0 means no limit.")}
-            </p>
           </div>
 
           <.input
@@ -1234,6 +1221,21 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <p class="-mt-2 text-xs text-base-content/50">
             {gettext(
               "Custom event or interaction names, comma-separated. A trailing * matches a prefix."
+            )}
+          </p>
+
+          <.input
+            type="number"
+            id="alert_max_per_hour"
+            name="alert_max_per_hour"
+            label={gettext("Alerts per hour, at most")}
+            value={@alerts.max_per_hour}
+            min="0"
+            max="10000"
+          />
+          <p class="-mt-2 text-xs text-base-content/50">
+            {gettext(
+              "Counted apart for visitor alerts and event alerts. Beyond this, the next alert says how many were held back. 0 means no limit."
             )}
           </p>
         </section>
