@@ -900,8 +900,9 @@ config :phoenix_kit_web_analytics, bot_pageviews_per_minute: 30
 config :phoenix_kit_web_analytics, presence_reconnect_grace_ms: 10_000
 config :phoenix_kit_web_analytics, presence_supersede_ms: 30_000
 
-# The hourly rollup and prune pass may hold its database connection for an
-# hour; a longer time (ms) here gives it that long.
+# The longest one statement of the rollup may run (ms, default 10 minutes;
+# inside the hourly pass it is the session's statement_timeout). The pass as
+# a whole may hold its connection for an hour, or this long if it is longer.
 config :phoenix_kit_web_analytics, rollup_timeout: 7_200_000
 
 # API requests kept per visitor a minute (four times that per network).

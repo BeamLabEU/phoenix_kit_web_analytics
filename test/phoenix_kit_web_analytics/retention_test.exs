@@ -684,6 +684,65 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
     end
   end
 
+  describe "the pass's statement bound" do
+    import ExUnit.CaptureLog
+
+    setup do
+      previous = Application.get_env(:phoenix_kit_web_analytics, :rollup_timeout)
+      Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, 200)
+
+      on_exit(fn ->
+        if previous,
+          do: Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, previous),
+          else: Application.delete_env(:phoenix_kit_web_analytics, :rollup_timeout)
+      end)
+    end
+
+    test "statement_timeout is rollup_timeout inside the pass and restored after" do
+      %{rows: [[before]]} = Repo.query!("SHOW statement_timeout")
+
+      inside =
+        Retention.with_statement_timeout(fn ->
+          %{rows: [[value]]} = Repo.query!("SHOW statement_timeout")
+          value
+        end)
+
+      assert inside == "200ms"
+      assert %{rows: [[^before]]} = Repo.query!("SHOW statement_timeout")
+    end
+
+    test "a statement running past rollup_timeout is cancelled" do
+      # Inside the test's sandbox transaction the cancel aborts the savepoint
+      # (outside a transaction, as in a real pass, the session carries on).
+      capture_log(fn ->
+        Repo.transaction(fn ->
+          send(
+            self(),
+            {:result,
+             Retention.with_statement_timeout(fn -> Repo.query("SELECT pg_sleep(3)") end)}
+          )
+        end)
+      end)
+
+      assert_received {:result, {:error, %Postgrex.Error{postgres: %{code: :query_canceled}}}}
+    end
+  end
+
+  describe "quietly/2" do
+    import ExUnit.CaptureLog
+
+    test "a raising or exiting cleanup step is logged, not raised" do
+      log =
+        capture_log(fn ->
+          assert :ok = Retention.quietly("unlock", fn -> raise "connection closed" end)
+          assert :ok = Retention.quietly("unlock", fn -> exit(:killed) end)
+        end)
+
+      assert log =~ "unlock failed: connection closed"
+      assert log =~ ":killed"
+    end
+  end
+
   describe "the GenServer" do
     test "an unknown message is ignored without crashing" do
       assert {:noreply, %{some: :state}} = Retention.handle_info(:unexpected, %{some: :state})

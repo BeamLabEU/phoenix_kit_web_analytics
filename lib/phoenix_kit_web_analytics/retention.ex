@@ -122,16 +122,21 @@ defmodule PhoenixKitWebAnalytics.Retention do
   defp locked_pass do
     if try_lock() do
       try do
-        backfill_session_starts()
-        PhoenixKitWebAnalytics.BotSignals.judge_no_js()
-        PhoenixKitWebAnalytics.Recordings.prune()
-        PhoenixKitWebAnalytics.Profiles.prune()
-        %{rolled_up: rollup_pending_days(), pruned: prune_old_events()}
+        with_statement_timeout(fn ->
+          backfill_session_starts()
+          PhoenixKitWebAnalytics.BotSignals.judge_no_js()
+          PhoenixKitWebAnalytics.Recordings.prune()
+          PhoenixKitWebAnalytics.Profiles.prune()
+          %{rolled_up: rollup_pending_days(), pruned: prune_old_events()}
+        end)
       after
         # Reports (and the cached watermark) re-read what this pass changed
         # — even when a step failed after others had already changed it.
         PhoenixKitWebAnalytics.ReportCache.clear()
-        unlock()
+        # On a connection the checkout deadline (or the network) killed, the
+        # unlock fails too; it must not replace the error that ended the pass.
+        # A session advisory lock dies with its connection, so nothing leaks.
+        quietly("advisory unlock", &unlock/0)
       end
     else
       Logger.info("[WebAnalytics] retention pass skipped: another pass is running")
@@ -374,9 +379,11 @@ defmodule PhoenixKitWebAnalytics.Retention do
   # One day's rollup reads the whole day of raw events: a bot-spike day can take
   # minutes, far past the repo's default 15 s, and a day that always times out
   # would stop the watermark there for good. `config :phoenix_kit_web_analytics,
-  # rollup_timeout:` (ms, default 10 minutes). It bounds a day rolled up on its
-  # own (`rollup_day/2`); inside a pass the checkout's deadline is the one that
-  # counts (`pass_options/0`).
+  # rollup_timeout:` (ms, default 10 minutes). It bounds each statement: a day
+  # rolled up on its own (`rollup_day/2`) through the per-call `:timeout`, and
+  # inside a pass through the session's `statement_timeout`
+  # (`with_statement_timeout/1`); the checkout's deadline (`pass_options/0`)
+  # bounds the pass as a whole.
   defp slow do
     case Application.get_env(:phoenix_kit_web_analytics, :rollup_timeout, @rollup_timeout) do
       ms when is_integer(ms) and ms > 0 -> [timeout: ms]
@@ -513,6 +520,57 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
   defp unlock do
     repo().query!("SELECT pg_advisory_unlock(hashtext($1))", [@lock_key])
+  end
+
+  @doc false
+  # Runs `fun` with the session's `statement_timeout` set to `rollup_timeout`,
+  # so each statement of a pass is bounded by it (inside the pass's checkout
+  # the per-call `:timeout` options are not enforced; only the checkout's
+  # deadline is). The previous value is read first and put back afterwards,
+  # quietly, so a failed restore never masks the pass's own error.
+  @spec with_statement_timeout((-> result)) :: result when result: term()
+  def with_statement_timeout(fun) do
+    previous = set_statement_timeout(Keyword.fetch!(slow(), :timeout))
+
+    try do
+      fun.()
+    after
+      if previous, do: quietly("statement_timeout restore", fn -> put_timeout(previous) end)
+    end
+  end
+
+  defp set_statement_timeout(ms) do
+    %{rows: [[previous]]} = repo().query!("SHOW statement_timeout", [])
+    put_timeout("#{ms}ms")
+    previous
+  rescue
+    error ->
+      Logger.warning(
+        "[WebAnalytics] retention: could not set statement_timeout: #{Exception.message(error)}"
+      )
+
+      nil
+  end
+
+  defp put_timeout(value) do
+    repo().query!("SELECT set_config('statement_timeout', $1, false)", [value])
+  end
+
+  @doc false
+  # Runs a cleanup step that must not raise or exit: a failure is logged and
+  # `:ok` returned, so whatever error is already unwinding keeps its place.
+  @spec quietly(String.t(), (-> term())) :: :ok
+  def quietly(label, fun) do
+    fun.()
+    :ok
+  rescue
+    error ->
+      Logger.warning("[WebAnalytics] retention: #{label} failed: #{Exception.message(error)}")
+      :ok
+  catch
+    kind, reason ->
+      Logger.warning("[WebAnalytics] retention: #{label} failed: #{inspect({kind, reason})}")
+      :ok
   end
 
   # The first day after the watermark — or, before anything was rolled up,
