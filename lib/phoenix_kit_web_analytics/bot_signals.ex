@@ -36,13 +36,15 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
 
   On by default; `web_analytics_detect_bots` switches all three off.
 
-  The no-JavaScript judgement waits while LiveView visits are being missed:
+  The no-JavaScript judgement of LiveView visits waits while they are being missed:
   behind a reverse proxy, on an endpoint whose `connect_info` lacks
   `:x_headers`, the hook can't name the visitor and records nothing (see
   `PhoenixKitWebAnalytics.LiveHook`), so every such visit would look like
   one that never connected. When the hook skipped at least 5 % of a node's
   live visits in the last 24 hours, that node tells the cluster, and no
-  visit is judged until no node does. The count lives in memory, so a node
+  visit with a LiveView page is judged until no node does. Visits made only
+  of client-script pages are judged meanwhile: the script reports without
+  the live socket. The count lives in memory, so a node
   that just started knows nothing of the visits before it: the node that
   runs the judgement leaves alone every visit that started before it had
   been up for 30 minutes.
@@ -324,28 +326,20 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   activity-log entry every hour. Pages through the window in batches
   (`:batch`, #{@batch} by default), so a busy hour is judged whole.
 
-  Judges nothing while the hook is skipping live visits
-  (`skipping_live_visits?/0`), and no visit that started before this node's
+  While the hook is skipping live visits (`skipping_live_visits?/0`), judges
+  only visits made of client-script pages alone; and no visit that started before this node's
   `BotSignals` had been up for #{@judge_after_minutes} minutes.
   """
   @spec judge_no_js(DateTime.t(), keyword()) :: non_neg_integer()
   def judge_no_js(now \\ DateTime.utc_now(), opts \\ []) do
-    cond do
-      not detect?() ->
+    case if(detect?(), do: judged_pages(), else: :none) do
+      :none ->
         0
 
-      skipping_live_visits?() ->
-        Logger.info(
-          "[WebAnalytics] no-JavaScript judgement paused: LiveView visits from a private " <>
-            "peer are not being recorded — list :x_headers in the LiveView socket's connect_info"
-        )
-
-        0
-
-      true ->
+      pages ->
         to = DateTime.add(now, -@judge_after_minutes * 60, :second)
         from = DateTime.add(to, -@window_hours * 3600, :second)
-        judge_window(from, to, Keyword.get(opts, :batch, @batch))
+        judge_window(pages, from, to, Keyword.get(opts, :batch, @batch))
     end
   rescue
     error ->
@@ -353,11 +347,39 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
       0
   end
 
+  # Which visits can be judged. While the hook is skipping live visits, a
+  # LiveView visit's missing report proves nothing, but a client-script page
+  # reports without the live socket: visits made only of such pages are still
+  # judged (when the script's reports are accepted at all).
+  defp judged_pages do
+    cond do
+      not skipping_live_visits?() ->
+        :all
+
+      Config.client_script?() ->
+        Logger.info(
+          "[WebAnalytics] no-JavaScript judgement of LiveView visits paused: LiveView visits " <>
+            "from a private peer are not being recorded — list :x_headers in the LiveView " <>
+            "socket's connect_info. Visits with only client-script pages are still judged."
+        )
+
+        :script_only
+
+      true ->
+        Logger.info(
+          "[WebAnalytics] no-JavaScript judgement paused: LiveView visits from a private " <>
+            "peer are not being recorded — list :x_headers in the LiveView socket's connect_info"
+        )
+
+        :none
+    end
+  end
+
   # Visits that started before this node had been up for the time a visit is
   # given to connect are not judged: whether the hook was skipping them was
   # counted (if at all) by a process that is gone. Unknown start — the
   # counters aren't running — judges nothing.
-  defp judge_window(from, to, batch) do
+  defp judge_window(pages, from, to, batch) do
     case started_at() do
       nil ->
         0
@@ -367,7 +389,7 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
         from = if DateTime.compare(settled, from) == :gt, do: settled, else: from
 
         if DateTime.compare(from, to) == :lt,
-          do: judge_batches(from, to, nil, batch, 0),
+          do: judge_batches(pages, from, to, nil, batch, 0),
           else: 0
     end
   end
@@ -383,8 +405,8 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
 
   # Keyset paging over visit starts, oldest first; each batch flagged in one
   # statement.
-  defp judge_batches(from, to, after_key, batch, flagged) do
-    rows = no_js_starts(from, to, after_key, batch)
+  defp judge_batches(pages, from, to, after_key, batch, flagged) do
+    rows = no_js_starts(pages, from, to, after_key, batch)
     ids = Enum.map(rows, &elem(&1, 1))
 
     if ids != [] do
@@ -400,22 +422,32 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
 
     if length(rows) < batch,
       do: flagged,
-      else: judge_batches(from, to, List.last(rows), batch, flagged)
+      else: judge_batches(pages, from, to, List.last(rows), batch, flagged)
   end
 
-  defp no_js_starts(from, to, after_key, batch) do
+  defp no_js_starts(pages, from, to, after_key, batch) do
     from(s in Event,
       as: :start,
       where: s.session_start and s.inserted_at >= ^from and s.inserted_at < ^to,
       where: not s.is_bot,
-      where: exists(hooked_page_view()),
       where: not exists(js_report_that_day()),
       order_by: [asc: s.inserted_at, asc: s.session_id],
       limit: ^batch,
       select: {s.inserted_at, s.session_id}
     )
+    |> judged(pages)
     |> after_start(after_key)
     |> repo().all()
+  end
+
+  defp judged(query, :all), do: where(query, [], exists(hooked_page_view()))
+
+  # No LiveView page at all: a visit that also loaded one may have shown its
+  # JavaScript only there, in a report the hook skipped.
+  defp judged(query, :script_only) do
+    query
+    |> where([], exists(page_view_marked("js")))
+    |> where([], not exists(page_view_marked("lv")))
   end
 
   defp after_start(query, nil), do: query
@@ -441,6 +473,14 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
       where:
         fragment("?->>'lv' = 'true'", p.metadata) or
           (^script? and fragment("?->>'js' = 'true'", p.metadata))
+    )
+  end
+
+  defp page_view_marked(mark) do
+    from(p in Event,
+      where: p.session_id == parent_as(:start).session_id,
+      where: p.event_type == "pageview",
+      where: fragment("?->>? = 'true'", p.metadata, ^mark)
     )
   end
 

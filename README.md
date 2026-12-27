@@ -489,8 +489,9 @@ default — **Spot bots by behaviour**):
   this option a visitor whose blocker stops the script is judged a bot too,
   and one still reading a single page when it is judged is flagged until
   they leave. Browsers sending Do Not Track or Global Privacy Control are
-  never judged this way. The check pauses while the hook is skipping
-  LiveView visits behind a proxy (see
+  never judged this way. The check pauses for visits with a LiveView page
+  while the hook is skipping LiveView visits behind a proxy; visits made
+  only of client-script pages are still judged (see
   [Behind a reverse proxy](#behind-a-reverse-proxy)).
 
 A flagged visit is marked as a bot's with the reason (shown on the visit
@@ -1018,8 +1019,9 @@ transports, see Installation). Without it, a socket with a private or
 loopback peer — a proxy, a container network, localhost in development —
 has no way to name its visitor, so the hook records nothing for it — no
 live navigation, interaction or "Right now" entry — and counts the skip;
-Settings then warns, and the "no JavaScript" bot check pauses so the missed
-visits aren't taken for bots. **Add `:x_headers` to the endpoint first,
+Settings then warns, and the "no JavaScript" bot check pauses for LiveView
+visits so the missed ones aren't taken for bots (client-script-only visits
+are still judged). **Add `:x_headers` to the endpoint first,
 then deploy 0.5.0 or later.**
 
 The cleaner fix is on the proxy: forward the address without the port. In

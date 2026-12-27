@@ -431,6 +431,31 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       assert flagged() == 0
     end
 
+    test "still judges visits made only of client-script pages" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      live_visits(19, 1)
+
+      scripted = page("scripted", hours_ago(2), %{metadata: %{"js" => true}})
+
+      # A visit that also loaded a LiveView page may have shown its
+      # JavaScript only there, in a report the hook skipped.
+      mixed = page("mixed", hours_ago(2), %{metadata: %{"js" => true}})
+
+      page("mixed", DateTime.add(hours_ago(2), 60, :second), %{session_id: mixed.session_id})
+
+      # The pause is logged at :info, below the suite's level.
+      level = Logger.level()
+      Logger.configure(level: :info)
+      on_exit(fn -> Logger.configure(level: level) end)
+      log = ExUnit.CaptureLog.capture_log(fn -> assert BotSignals.judge_no_js() == 1 end)
+
+      assert log =~ "Visits with only client-script pages are still judged"
+
+      assert Repo.all(from(e in Event, where: e.is_bot, select: e.session_id)) == [
+               scripted.session_id
+             ]
+    end
+
     test "judges as usual below 5 %" do
       live_visits(20, 1)
 
