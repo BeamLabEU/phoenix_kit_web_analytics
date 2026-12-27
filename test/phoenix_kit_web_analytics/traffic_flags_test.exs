@@ -15,12 +15,13 @@ defmodule PhoenixKitWebAnalytics.TrafficFlagsTest do
     assert Enum.reduce(bits, 0, &(&1 ||| &2)) == Enum.sum(bits)
   end
 
-  test "the iteration-one bits keep their values; 8, 16 and 32 stay free" do
+  test "the bits keep their values; datacenter takes 32, 8 and 16 stay free" do
     assert TrafficFlags.bit(:internal_network) == 1
     assert TrafficFlags.bit(:admin) == 2
     assert TrafficFlags.bit(:admin_network) == 4
-    assert TrafficFlags.all() == 7
-    assert (TrafficFlags.all() &&& (8 ||| 16 ||| 32)) == 0
+    assert TrafficFlags.bit(:datacenter) == 32
+    assert TrafficFlags.all() == 39
+    assert (TrafficFlags.all() &&& (8 ||| 16)) == 0
   end
 
   test "a smallint column holds every combination" do
@@ -36,7 +37,7 @@ defmodule PhoenixKitWebAnalytics.TrafficFlagsTest do
   end
 
   test "names_in/1 and mask/1 are inverses" do
-    for flags <- 0..TrafficFlags.all() do
+    for flags <- 0..TrafficFlags.all(), (flags &&& (8 ||| 16)) == 0 do
       assert flags |> TrafficFlags.names_in() |> TrafficFlags.mask() == flags
     end
   end

@@ -119,7 +119,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         class="flex cursor-pointer items-center gap-1.5 text-sm"
         title={
           gettext(
-            "Also count the traffic Settings leave out of the statistics: the site's own people and their networks."
+            "Also count the traffic Settings leave out of the statistics: the site's own people and their networks, and hosting networks."
           )
         }
       >
@@ -130,7 +130,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           checked={@flagged}
           class="checkbox checkbox-sm"
         />
-        {gettext("Own traffic")}
+        {gettext("Flagged traffic")}
       </label>
       <label
         class="flex cursor-pointer items-center gap-1.5 text-sm"

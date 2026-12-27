@@ -234,7 +234,7 @@ defmodule PhoenixKitWebAnalytics.Web.SessionLive do
           <.fact :if={@profile} label={gettext("Device hash")} value={@profile.device_hash} mono />
           <.fact
             :if={(@summary[:traffic_flags] || 0) > 0}
-            label={gettext("Own traffic")}
+            label={gettext("Flagged traffic")}
             value={
               @summary.traffic_flags
               |> PhoenixKitWebAnalytics.TrafficFlags.names_in()

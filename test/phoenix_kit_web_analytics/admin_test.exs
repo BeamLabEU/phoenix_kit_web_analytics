@@ -384,7 +384,7 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
       enable_tracking()
       config = Config.collection_config()
 
-      assert config.excluded_flags == 7
+      assert config.excluded_flags == 39
       assert config.internal_roles == ["Owner", "Admin"]
       assert config.admin_network_hours == 24
     end
@@ -408,6 +408,8 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
 
       clear_settings_cache()
       config = Config.collection_config()
+      # The form sends every switch it shows: one it leaves out is unticked
+      # (here the hosting networks', as an older form would).
       assert config.excluded_flags == 5
       assert config.internal_roles == ["Owner", "Content Editor"]
       assert config.admin_network_hours == 0

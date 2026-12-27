@@ -54,7 +54,9 @@ defmodule PhoenixKitWebAnalytics.Profiles do
 
   A resolver (`PhoenixKitWebAnalytics.Geo`) may return `:asn`, `:network` and
   `:hosting` beside the location. Nothing ships with the module that knows
-  them; without a resolver that does, the setting keeps nothing.
+  them; without a resolver that does, the setting keeps nothing. `hosting`
+  is also true for a network the host lists as a hosting provider's
+  (`PhoenixKitWebAnalytics.Hosting`).
 
   ## Bot score
 
@@ -74,6 +76,7 @@ defmodule PhoenixKitWebAnalytics.Profiles do
   alias PhoenixKitWebAnalytics.BotScore
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Geo
+  alias PhoenixKitWebAnalytics.Hosting
   alias PhoenixKitWebAnalytics.Schemas.VisitorProfile
   alias PhoenixKitWebAnalytics.Signals
   alias PhoenixKitWebAnalytics.Tracking
@@ -522,27 +525,21 @@ defmodule PhoenixKitWebAnalytics.Profiles do
     source = if is_map(hit[:network]), do: hit[:network], else: Geo.resolve(hit[:ip])
 
     %{
-      asn: asn(source[:asn]),
+      asn: Hosting.asn(source[:asn]),
       network: text(source[:network], @max_network),
-      hosting: if(is_boolean(source[:hosting]), do: source[:hosting])
+      hosting: hosting(source)
     }
   end
 
-  defp asn(value) when is_integer(value) and value > 0, do: value
-
-  # "AS13335", as some databases write it.
-  defp asn(value) when is_binary(value) do
-    case value
-         |> String.trim()
-         |> String.upcase()
-         |> String.trim_leading("AS")
-         |> Integer.parse() do
-      {number, ""} when number > 0 -> number
-      _ -> nil
+  # The host's list of hosting networks counts as much as the resolver's own
+  # word (see Hosting); a network neither names is unknown, not "no".
+  defp hosting(source) do
+    cond do
+      Hosting.hosting?(source) -> true
+      is_boolean(source[:hosting]) -> source[:hosting]
+      true -> nil
     end
   end
-
-  defp asn(_value), do: nil
 
   # Hosts can also hand the collector a shaped header map. Enforce the
   # storage rules here too, rather than assuming it came through the plug.

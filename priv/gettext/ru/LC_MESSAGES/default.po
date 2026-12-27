@@ -28,40 +28,40 @@ msgstr[0] "(ещё %{count} не показан)"
 msgstr[1] "(ещё %{count} не показаны)"
 msgstr[2] "(ещё %{count} не показано)"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1182
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1194
 #, elixir-autogen, elixir-format
 msgid "Accept the beacon and pixel"
 msgstr "Принимать beacon и пиксель"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1167
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1179
 #, elixir-autogen, elixir-format
 msgid "Accept the client script"
 msgstr "Принимать клиентский скрипт"
 
-#: lib/phoenix_kit_web_analytics.ex:191
+#: lib/phoenix_kit_web_analytics.ex:192
 #: lib/phoenix_kit_web_analytics/web/sources_live.ex:25
 #, elixir-autogen, elixir-format
 msgid "Acquisition"
 msgstr "Привлечение"
 
 #: lib/phoenix_kit_web_analytics/web/components.ex:910
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:187
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:194
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr "Действия"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1463
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1475
 #, elixir-autogen, elixir-format
 msgid "Add the plug to your router's browser pipeline, after the session is fetched:"
 msgstr "Добавьте plug в browser pipeline вашего роутера после загрузки сессии:"
 
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:414
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1305
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1317
 #, elixir-autogen, elixir-format
 msgid "Alert on these events"
 msgstr "Уведомлять об этих событиях"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1241
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1253
 #, elixir-autogen, elixir-format
 msgid "Alerts"
 msgstr "Уведомления"
@@ -92,7 +92,7 @@ msgstr "За всё время"
 msgid "All traffic in this period was direct."
 msgstr "Весь трафик за этот период — прямые заходы."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:167
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:174
 #, elixir-autogen, elixir-format
 msgid "All visits by this user"
 msgstr "Все визиты этого пользователя"
@@ -107,7 +107,7 @@ msgstr "Создан аккаунт"
 msgid "An event listed in Web Analytics settings happened"
 msgstr "Произошло событие из списка в настройках веб-аналитики"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1471
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1483
 #, elixir-autogen, elixir-format
 msgid "And let the LiveView socket see the visitor's address and browser — on both transports, websocket and longpoll:"
 msgstr "И дайте сокету LiveView видеть адрес и браузер посетителя — на обоих транспортах, websocket и longpoll:"
@@ -118,7 +118,7 @@ msgstr "И дайте сокету LiveView видеть адрес и брау�
 msgid "Anonymous"
 msgstr "Анонимный"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:157
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:164
 #, elixir-autogen, elixir-format
 msgid "Anonymous visitor"
 msgstr "Анонимный посетитель"
@@ -130,7 +130,7 @@ msgstr "Среднее"
 
 #: lib/phoenix_kit_web_analytics/web/components.ex:1028
 #: lib/phoenix_kit_web_analytics/web/components.ex:1234
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:224
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:231
 #: lib/phoenix_kit_web_analytics/web/technology_live.ex:169
 #, elixir-autogen, elixir-format
 msgid "Bot"
@@ -148,13 +148,13 @@ msgid "Browsers"
 msgstr "Браузеры"
 
 #: lib/phoenix_kit_web_analytics/web/overview_report.ex:175
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:196
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:203
 #: lib/phoenix_kit_web_analytics/web/sources_live.ex:106
 #, elixir-autogen, elixir-format
 msgid "Came from"
 msgstr "Откуда пришёл"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:200
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:207
 #: lib/phoenix_kit_web_analytics/web/sources_live.ex:129
 #, elixir-autogen, elixir-format
 msgid "Campaign"
@@ -194,7 +194,7 @@ msgstr "Клиент"
 msgid "Collection"
 msgstr "Сбор данных"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1143
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1155
 #, elixir-autogen, elixir-format
 msgid "Comma-separated. Values of the listed parameter names (short ones only) are kept with an interaction, e.g. which tab was opened."
 msgstr "Через запятую. Значения перечисленных параметров (только короткие) сохраняются вместе с взаимодействием, например какая вкладка была открыта."
@@ -204,7 +204,7 @@ msgstr "Через запятую. Значения перечисленных �
 msgid "Contact link"
 msgstr "Ссылка для связи"
 
-#: lib/phoenix_kit_web_analytics.ex:135
+#: lib/phoenix_kit_web_analytics.ex:136
 #, elixir-autogen, elixir-format
 msgid "Cookieless, server-side traffic analytics"
 msgstr "Серверная аналитика трафика без cookie"
@@ -224,13 +224,13 @@ msgstr "Не удалось сохранить новую соль. Попроб
 msgid "Countries"
 msgstr "Страны"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:219
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:226
 #: lib/phoenix_kit_web_analytics/web/technology_live.ex:190
 #, elixir-autogen, elixir-format
 msgid "Country"
 msgstr "Страна"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1310
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1322
 #, elixir-autogen, elixir-format
 msgid "Custom event or interaction names, comma-separated. A trailing * matches a prefix."
 msgstr "Названия пользовательских событий или взаимодействий через запятую. * в конце соответствует префиксу."
@@ -251,7 +251,7 @@ msgstr "Компьютер"
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:195
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:426
 #: lib/phoenix_kit_web_analytics/web/overview_report.ex:224
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:203
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:210
 #: lib/phoenix_kit_web_analytics/web/technology_live.ex:135
 #, elixir-autogen, elixir-format
 msgid "Device"
@@ -283,7 +283,7 @@ msgstr "Скачивание"
 
 #: lib/phoenix_kit_web_analytics/web/components.ex:886
 #: lib/phoenix_kit_web_analytics/web/components.ex:913
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:173
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:180
 #, elixir-autogen, elixir-format
 msgid "Duration"
 msgstr "Длительность"
@@ -299,7 +299,7 @@ msgid "Enable Web Analytics on the Modules page, and make sure %{plug} is in you
 msgstr "Включите веб-аналитику на странице «Модули» и убедитесь, что %{plug} есть в browser pipeline вашего роутера."
 
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:412
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1138
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1150
 #, elixir-autogen, elixir-format
 msgid "Event values to keep"
 msgstr "Сохраняемые значения событий"
@@ -309,20 +309,20 @@ msgstr "Сохраняемые значения событий"
 msgid "Event “%{event}”"
 msgstr "Событие «%{event}»"
 
-#: lib/phoenix_kit_web_analytics.ex:205
+#: lib/phoenix_kit_web_analytics.ex:206
 #: lib/phoenix_kit_web_analytics/web/events_live.ex:34
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1343
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1355
 #, elixir-autogen, elixir-format
 msgid "Events"
 msgstr "События"
 
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:411
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1131
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1143
 #, elixir-autogen, elixir-format
 msgid "Events not to record"
 msgstr "Не записывать события"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1120
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1132
 #, elixir-autogen, elixir-format
 msgid "Every event a LiveView handles, by name. Form typing is never recorded, nor are form contents."
 msgstr "Все события, обрабатываемые LiveView, по названию. Ввод в формы и содержимое форм никогда не записываются."
@@ -350,12 +350,12 @@ msgstr "Выходы"
 msgid "For"
 msgstr "Для"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1467
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1479
 #, elixir-autogen, elixir-format
 msgid "For LiveView pages, add the hook to your live_session:"
 msgstr "Для страниц LiveView добавьте хук в ваш live_session:"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:221
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:228
 #, elixir-autogen, elixir-format
 msgid "Furthest scroll"
 msgstr "Макс. прокрутка"
@@ -370,7 +370,7 @@ msgstr "Хит"
 msgid "Hit type"
 msgstr "Тип хита"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1460
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1472
 #, elixir-autogen, elixir-format
 msgid "Installation"
 msgstr "Установка"
@@ -385,13 +385,13 @@ msgstr "Взаимодействия"
 msgid "Internal"
 msgstr "Внутренние"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:147
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:154
 #, elixir-autogen, elixir-format
 msgid "It may have been pruned by retention, or the link is wrong."
 msgstr "Возможно, он был удалён по сроку хранения, или ссылка неверна."
 
 #: lib/phoenix_kit_web_analytics/web/components.ex:884
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:201
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:208
 #, elixir-autogen, elixir-format
 msgid "Landed on"
 msgstr "Страница входа"
@@ -401,7 +401,7 @@ msgstr "Страница входа"
 msgid "Landed on → left from"
 msgstr "Вход → выход"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:218
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:225
 #: lib/phoenix_kit_web_analytics/web/technology_live.ex:151
 #, elixir-autogen, elixir-format
 msgid "Language"
@@ -452,7 +452,7 @@ msgstr "Лента в реальном времени"
 msgid "Live presence isn't running on this node, so open pages can't be listed. It starts with the module's children."
 msgstr "Отслеживание присутствия не запущено на этом узле, поэтому открытые страницы нельзя показать. Оно запускается вместе с дочерними процессами модуля."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1108
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1120
 #, elixir-autogen, elixir-format
 msgid "LiveView pages report clicks, form submits and exits over their socket — no script needed. The optional client script adds what the server can't see."
 msgstr "Страницы LiveView сообщают о кликах, отправках форм и выходах через свой сокет — скрипт не нужен. Необязательный клиентский скрипт добавляет то, чего не видит сервер."
@@ -468,13 +468,13 @@ msgid "New sign-up: %{name}"
 msgstr "Новая регистрация: %{name}"
 
 #: lib/phoenix_kit_web_analytics/alerts.ex:138
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1252
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1264
 #, elixir-autogen, elixir-format
 msgid "New sign-ups"
 msgstr "Новые регистрации"
 
 #: lib/phoenix_kit_web_analytics/alerts.ex:131
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1256
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1268
 #, elixir-autogen, elixir-format
 msgid "New visitors"
 msgstr "Новые посетители"
@@ -562,13 +562,13 @@ msgstr "Ничего не сохранено. Проверьте: %{fields}."
 msgid "Off by default — crawlers and monitors would otherwise dominate every report."
 msgstr "По умолчанию выключено — иначе краулеры и мониторинг заполонят все отчёты."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1359
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1371
 #, elixir-autogen, elixir-format
 msgid "Oldest event"
 msgstr "Самое старое событие"
 
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:415
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1264
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1276
 #, elixir-autogen, elixir-format
 msgid "Only from these channels"
 msgstr "Только из этих каналов"
@@ -604,12 +604,12 @@ msgstr "Операционные системы"
 msgid "Outbound link"
 msgstr "Внешняя ссылка"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1170
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1182
 #, elixir-autogen, elixir-format
 msgid "Outbound links, downloads, plain buttons, scroll depth, and exits from pages without a LiveView. The script ships with the module; this switch decides whether its reports are stored."
 msgstr "Внешние ссылки, скачивания, обычные кнопки, глубина прокрутки и выходы со страниц без LiveView. Скрипт поставляется с модулем; этот переключатель определяет, сохраняются ли его данные."
 
-#: lib/phoenix_kit_web_analytics.ex:162
+#: lib/phoenix_kit_web_analytics.ex:163
 #: lib/phoenix_kit_web_analytics/console_report.ex:111
 #, elixir-autogen, elixir-format
 msgid "Overview"
@@ -642,16 +642,16 @@ msgstr "Просмотры страниц"
 msgid "Page views over time"
 msgstr "Просмотры страниц по времени"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1185
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1197
 #, elixir-autogen, elixir-format
 msgid "Page views reported from the browser, for pages a CDN serves without reaching the app. The endpoints are public — leave off unless you use them."
 msgstr "Просмотры страниц, передаваемые из браузера, — для страниц, которые CDN отдаёт без обращения к приложению. Эти эндпоинты публичные — не включайте, если не используете их."
 
-#: lib/phoenix_kit_web_analytics.ex:184
+#: lib/phoenix_kit_web_analytics.ex:185
 #: lib/phoenix_kit_web_analytics/web/components.ex:885
 #: lib/phoenix_kit_web_analytics/web/components.ex:907
 #: lib/phoenix_kit_web_analytics/web/pages_live.ex:29
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:181
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:188
 #, elixir-autogen, elixir-format
 msgid "Pages"
 msgstr "Страницы"
@@ -671,7 +671,7 @@ msgstr "Период"
 msgid "Recent visits"
 msgstr "Последние визиты"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1117
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1129
 #, elixir-autogen, elixir-format
 msgid "Record LiveView interactions"
 msgstr "Записывать взаимодействия в LiveView"
@@ -687,7 +687,7 @@ msgid "Referral"
 msgstr "Переходы с сайтов"
 
 #: lib/phoenix_kit_web_analytics/console_report.ex:128
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:199
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:206
 #, elixir-autogen, elixir-format
 msgid "Referrer"
 msgstr "Источник перехода"
@@ -712,13 +712,13 @@ msgstr "Учитывать Do Not Track"
 msgid "Retention"
 msgstr "Хранение данных"
 
-#: lib/phoenix_kit_web_analytics.ex:170
+#: lib/phoenix_kit_web_analytics.ex:171
 #: lib/phoenix_kit_web_analytics/web/live_now_live.ex:54
 #, elixir-autogen, elixir-format
 msgid "Right now"
 msgstr "Сейчас на сайте"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1441
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1453
 #, elixir-autogen, elixir-format
 msgid "Roll up & prune now"
 msgstr "Свести и очистить сейчас"
@@ -728,28 +728,28 @@ msgstr "Свести и очистить сейчас"
 msgid "Rolled up %{days} day(s) and pruned %{events} event(s)."
 msgstr "Сведено дней: %{days}, удалено событий: %{events}."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1351
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1363
 #, elixir-autogen, elixir-format
 msgid "Rollup rows"
 msgstr "Сводные строки"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1454
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1466
 #, elixir-autogen, elixir-format
 msgid "Rotate visitor salt"
 msgstr "Сменить соль посетителей"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1446
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1458
 #, elixir-autogen, elixir-format
 msgid "Rotating…"
 msgstr "Смена…"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1333
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1345
 #, elixir-autogen, elixir-format
 msgid "Save settings"
 msgstr "Сохранить настройки"
 
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:562
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1332
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1344
 #, elixir-autogen, elixir-format
 msgid "Saving…"
 msgstr "Сохранение…"
@@ -769,12 +769,12 @@ msgstr "Прокручено до %{percent}%"
 msgid "Search"
 msgstr "Поиск"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1243
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1255
 #, elixir-autogen, elixir-format
 msgid "Sent to everyone who can open Web Analytics. Each person chooses in-app, email or Telegram, and an hourly or daily digest instead, in"
 msgstr "Отправляется всем, у кого есть доступ к веб-аналитике. Каждый выбирает доставку в приложении, по email или в Telegram, а также ежечасную или ежедневную сводку вместо них, в"
 
-#: lib/phoenix_kit_web_analytics.ex:226
+#: lib/phoenix_kit_web_analytics.ex:227
 #: lib/phoenix_kit_web_analytics/web/rate_limits_live.ex:89
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:42
 #, elixir-autogen, elixir-format
@@ -803,7 +803,7 @@ msgstr "Показать трафик этой страницы"
 
 #: lib/phoenix_kit_web_analytics/web/components.ex:970
 #: lib/phoenix_kit_web_analytics/web/live_now_live.ex:241
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:156
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:163
 #, elixir-autogen, elixir-format
 msgid "Signed-in user"
 msgstr "Авторизованный пользователь"
@@ -813,7 +813,7 @@ msgstr "Авторизованный пользователь"
 msgid "Site"
 msgstr "Сайт"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1297
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1309
 #, elixir-autogen, elixir-format
 msgid "Skip signed-in users"
 msgstr "Не учитывать авторизованных пользователей"
@@ -857,7 +857,7 @@ msgstr "Источник"
 msgid "Started"
 msgstr "Начало"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1339
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1351
 #, elixir-autogen, elixir-format
 msgid "Stored data"
 msgstr "Сохранённые данные"
@@ -867,7 +867,7 @@ msgstr "Сохранённые данные"
 msgid "Tablet"
 msgstr "Планшет"
 
-#: lib/phoenix_kit_web_analytics.ex:198
+#: lib/phoenix_kit_web_analytics.ex:199
 #: lib/phoenix_kit_web_analytics/web/technology_live.ex:31
 #, elixir-autogen, elixir-format
 msgid "Technology"
@@ -878,7 +878,7 @@ msgstr "Технологии"
 msgid "The retention pass failed. Details are in the server log."
 msgstr "Очистка по сроку хранения завершилась ошибкой. Подробности — в журнале сервера."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:146
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:153
 #, elixir-autogen, elixir-format
 msgid "This visit isn't here."
 msgstr "Такого визита нет."
@@ -1013,7 +1013,7 @@ msgstr "Соль посетителей сменена. Уже виденные 
 msgid "Visitors"
 msgstr "Посетители"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1448
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1460
 #, elixir-autogen, elixir-format
 msgid "Visitors seen before now will be counted again today, and open visits split. Continue?"
 msgstr "Уже виденные посетители сегодня будут посчитаны повторно, а текущие визиты разделятся. Продолжить?"
@@ -1029,8 +1029,8 @@ msgid "Visits are being recorded."
 msgstr "Визиты записываются."
 
 #: lib/phoenix_kit_web_analytics.ex:75
-#: lib/phoenix_kit_web_analytics.ex:133
-#: lib/phoenix_kit_web_analytics.ex:148
+#: lib/phoenix_kit_web_analytics.ex:134
+#: lib/phoenix_kit_web_analytics.ex:149
 #: lib/phoenix_kit_web_analytics/web/dashboard_live.ex:28
 #, elixir-autogen, elixir-format
 msgid "Web Analytics"
@@ -1048,23 +1048,23 @@ msgstr "Что"
 
 #: lib/phoenix_kit_web_analytics/web/events_live.ex:123
 #: lib/phoenix_kit_web_analytics/web/overview_report.ex:239
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1106
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1118
 #, elixir-autogen, elixir-format
 msgid "What visitors do"
 msgstr "Действия посетителей"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1258
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1270
 #, elixir-autogen, elixir-format
 msgid "When someone starts a visit that matches the filters below."
 msgstr "Когда кто-то начинает визит, соответствующий фильтрам ниже."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1253
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1265
 #, elixir-autogen, elixir-format
 msgid "Whenever an account is created."
 msgstr "При каждом создании аккаунта."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1388
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1435
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1400
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1447
 #, elixir-autogen, elixir-format
 msgid "Working…"
 msgstr "Выполняется…"
@@ -1114,7 +1114,7 @@ msgstr "ежечасно"
 msgid "monthly"
 msgstr "ежемесячно"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1247
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1259
 #, elixir-autogen, elixir-format
 msgid "notification settings"
 msgstr "настройках уведомлений"
@@ -1134,7 +1134,7 @@ msgstr "соцсети"
 msgid "Open visit"
 msgstr "Открыть визит"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1319
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1331
 #, elixir-autogen, elixir-format
 msgid "Alerts per hour, at most"
 msgstr "Не больше уведомлений в час"
@@ -1145,12 +1145,12 @@ msgid "Keep raw events, days"
 msgstr "Хранить исходные события, дней"
 
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:413
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1286
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1298
 #, elixir-autogen, elixir-format
 msgid "Landing pages"
 msgstr "Страницы входа"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1291
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1303
 #, elixir-autogen, elixir-format
 msgid "Only visits that start on these pages. Blank means any page."
 msgstr "Только визиты, начавшиеся на этих страницах. Пусто — любая страница."
@@ -1292,13 +1292,13 @@ msgstr "Тайм-аут визита"
 msgid "Visit timeout, minutes"
 msgstr "Тайм-аут визита, минут"
 
-#: lib/phoenix_kit_web_analytics.ex:177
+#: lib/phoenix_kit_web_analytics.ex:178
 #: lib/phoenix_kit_web_analytics/console_report.ex:116
 #: lib/phoenix_kit_web_analytics/web/components.ex:1218
 #: lib/phoenix_kit_web_analytics/web/components.ex:1235
 #: lib/phoenix_kit_web_analytics/web/overview_report.ex:74
 #: lib/phoenix_kit_web_analytics/web/overview_report.ex:268
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:140
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:147
 #: lib/phoenix_kit_web_analytics/web/sessions_live.ex:28
 #: lib/phoenix_kit_web_analytics/web/sessions_live.ex:99
 #, elixir-autogen, elixir-format
@@ -1480,7 +1480,7 @@ msgstr "Старее"
 msgid "Page %{page}"
 msgstr "Страница %{page}"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:349
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:356
 #, elixir-autogen, elixir-format
 msgid "Show more"
 msgstr "Показать ещё"
@@ -1495,12 +1495,12 @@ msgstr "%{count} страниц, на которых больше всего л�
 msgid "Visits with any activity in the last %{minutes} minutes, most recently active first — including pages without a live connection. Open one to see what that visitor did."
 msgstr "Визиты с любой активностью за последние %{minutes} минут, недавно активные сверху — включая страницы без постоянного соединения. Откройте визит, чтобы увидеть, что делал посетитель."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:341
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:348
 #, elixir-autogen, elixir-format
 msgid "Showing the first %{count} events of this visit."
 msgstr "Показаны первые %{count} событий этого визита."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:305
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:312
 #, elixir-autogen, elixir-format
 msgid "How this visitor moved the pointer, what they clicked and hovered, and how the page scrolled — played over the page as it looks today. Text, typing and form values are never recorded."
 msgstr "Как посетитель двигал курсор, что нажимал и на чём задерживался, как прокручивал страницу — поверх страницы в её нынешнем виде. Текст, ввод с клавиатуры и значения форм никогда не записываются."
@@ -1510,37 +1510,37 @@ msgstr "Как посетитель двигал курсор, что нажим
 msgid "Keep recordings"
 msgstr "Хранение записей"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1225
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1237
 #, elixir-autogen, elixir-format
 msgid "Keep recordings, days"
 msgstr "Хранить записи, дней"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1204
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1216
 #, elixir-autogen, elixir-format
 msgid "Off by default. A recorded page sends a few rows a minute while someone is using it — on a busy site, record a share of visitors."
 msgstr "По умолчанию выключено. Записываемая страница отправляет несколько строк в минуту, пока ею пользуются, — на нагруженном сайте записывайте часть посетителей."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:315
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:322
 #, elixir-autogen, elixir-format
 msgid "Pause"
 msgstr "Пауза"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:314
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:321
 #, elixir-autogen, elixir-format
 msgid "Play"
 msgstr "Воспроизвести"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1202
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1214
 #, elixir-autogen, elixir-format
 msgid "Record visits"
 msgstr "Записывать визиты"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:300
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:307
 #, elixir-autogen, elixir-format
 msgid "Recording"
 msgstr "Запись"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1196
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1208
 #, elixir-autogen, elixir-format
 msgid "Replay a visit: where the pointer went, what was clicked and hovered, how the page scrolled. Recorded by the client script; only coordinates and element positions — never text, typing or form values. Visitors asking not to be tracked, bots and excluded paths are never recorded."
 msgstr "Повтор визита: куда двигался курсор, что нажимали и на чём задерживались, как прокручивалась страница. Записывает клиентский скрипт; только координаты и положение элементов — никогда текст, ввод или значения форм. Посетители, отказавшиеся от отслеживания, боты и исключённые пути никогда не записываются."
@@ -1548,17 +1548,17 @@ msgstr "Повтор визита: куда двигался курсор, чт�
 #: lib/phoenix_kit_web_analytics/data_collection.ex:97
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:302
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:421
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1194
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1206
 #, elixir-autogen, elixir-format
 msgid "Session recordings"
 msgstr "Записи визитов"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:322
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:329
 #, elixir-autogen, elixir-format
 msgid "The player needs JavaScript."
 msgstr "Для проигрывателя нужен JavaScript."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:317
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:324
 #, elixir-autogen, elixir-format
 msgid "This page can't be shown behind the replay; only the pointer is drawn."
 msgstr "Эту страницу нельзя показать под записью; рисуется только курсор."
@@ -1568,7 +1568,7 @@ msgstr "Эту страницу нельзя показать под запис�
 msgid "Visitors recorded"
 msgstr "Записываемые посетители"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1215
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1227
 #, elixir-autogen, elixir-format
 msgid "Visitors recorded, %"
 msgstr "Записываемые посетители, %"
@@ -1578,7 +1578,7 @@ msgstr "Записываемые посетители, %"
 msgid "Spot bots by behaviour"
 msgstr "Распознавать ботов по поведению"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:133
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:137
 #, elixir-autogen, elixir-format
 msgid "Yes — its browser says so"
 msgstr "Да — так сообщает его браузер"
@@ -1609,7 +1609,7 @@ msgstr "Некоторые настройки не удалось сохрани
 msgid "Paid — ad clicks, auto-tagged (gclid, msclkid…) or marked utm_medium=cpc"
 msgstr "Реклама — клики по объявлениям с автопометкой (gclid, msclkid…) или с utm_medium=cpc"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1477
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1489
 #, elixir-autogen, elixir-format
 msgid "Behind a reverse proxy on the same host or network, the visitor's address is read from X-Forwarded-For (a port the proxy appends is dropped). Behind a chain — a CDN in front of a load balancer — put a plug that rewrites remote_ip (such as remote_ip) before the tracking plug."
 msgstr "За обратным прокси на том же хосте или в той же сети адрес посетителя читается из X-Forwarded-For (порт, добавленный прокси, отбрасывается). За цепочкой — CDN перед балансировщиком — поставьте перед plug отслеживания plug, переписывающий remote_ip (например, remote_ip)."
@@ -1629,12 +1629,7 @@ msgstr "0 — не отмечать сети сотрудников. Храни�
 msgid "Also count bot traffic (stored only when Settings record it)."
 msgstr "Учитывать и трафик ботов (он сохраняется, только если это включено в настройках)."
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:121
-#, elixir-autogen, elixir-format
-msgid "Also count the traffic Settings leave out of the statistics: the site's own people and their networks."
-msgstr "Учитывать и трафик, который настройки исключают из статистики: собственных сотрудников сайта и их сети."
-
-#: lib/phoenix_kit_web_analytics.ex:212
+#: lib/phoenix_kit_web_analytics.ex:213
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:41
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:248
 #: lib/phoenix_kit_web_analytics/web/components.ex:140
@@ -1648,7 +1643,7 @@ msgstr "Боты"
 msgid "Every visit from an address where a staff member signed in or was active within the hours below. Behind a mobile network, carrier-grade NAT or an office gateway one address is many people: a staff sign-in from a phone leaves out everyone sharing that address for those hours. Visits before the sign-in are not marked afterwards."
 msgstr "Все визиты с адреса, где сотрудник входил или был активен в течение указанных ниже часов. За мобильной сетью, NAT оператора (CGNAT) или офисным шлюзом за одним адресом много людей: вход сотрудника с телефона исключит на эти часы всех, кто делит этот адрес. Визиты до входа задним числом не отмечаются."
 
-#: lib/phoenix_kit_web_analytics/traffic_flags.ex:86
+#: lib/phoenix_kit_web_analytics/traffic_flags.ex:89
 #, elixir-autogen, elixir-format
 msgid "Internal network"
 msgstr "Внутренняя сеть"
@@ -1668,12 +1663,6 @@ msgstr "Исключать сотрудников сайта"
 msgid "Leave out staff networks"
 msgstr "Исключать сети сотрудников"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:133
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:230
-#, elixir-autogen, elixir-format
-msgid "Own traffic"
-msgstr "Свой трафик"
-
 #: lib/phoenix_kit_web_analytics/web/components.ex:147
 #, elixir-autogen, elixir-format
 msgid "Read from raw events: days older than the raw-event retention have no data here, rather than zero visits."
@@ -1684,12 +1673,12 @@ msgstr "Читается из сырых событий: для дней ста�
 msgid "Signed-in users holding one of the staff roles below — whichever role they are acting as. A visit that turns into a staff member's (a sign-in midway) is left out whole."
 msgstr "Вошедшие пользователи с одной из ролей сотрудников ниже — в какой бы роли они сейчас ни действовали. Визит, который становится визитом сотрудника (вход посреди визита), исключается целиком."
 
-#: lib/phoenix_kit_web_analytics/traffic_flags.ex:87
+#: lib/phoenix_kit_web_analytics/traffic_flags.ex:90
 #, elixir-autogen, elixir-format
 msgid "Site staff"
 msgstr "Сотрудники сайта"
 
-#: lib/phoenix_kit_web_analytics/traffic_flags.ex:88
+#: lib/phoenix_kit_web_analytics/traffic_flags.ex:91
 #, elixir-autogen, elixir-format
 msgid "Staff network"
 msgstr "Сеть сотрудников"
@@ -1706,11 +1695,6 @@ msgstr "Сеть сотрудников, часов"
 msgid "Staff roles"
 msgstr "Роли сотрудников"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:945
-#, elixir-autogen, elixir-format
-msgid "Visits by the site's own people are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Own traffic. Only the mark is stored, never an address."
-msgstr "Визиты собственных сотрудников сайта сохраняются с отметкой и исключаются из статистики, уведомлений и записей — ничего не удаляется. Снимите флажок, чтобы снова учитывать этот вид трафика; в отчёте всё показывает переключатель «Свой трафик». Хранится только отметка, никогда не адрес."
-
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:943
 #, elixir-autogen, elixir-format
 msgid "Your own traffic"
@@ -1726,7 +1710,7 @@ msgstr "Названия ролей через запятую, например 
 msgid "Yes — a browser's speculative prefetch, not a visitor"
 msgstr "Да — спекулятивная предзагрузка браузера, а не посетитель"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:291
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:298
 #, elixir-autogen, elixir-format
 msgid "(not kept)"
 msgstr "(не сохраняется)"
@@ -1747,10 +1731,10 @@ msgstr "После этого тот же человек считается но
 msgid "By default nothing that identifies a visitor is kept: a visitor is a one-way hash of the address and the browser that changes every day. Each switch below keeps more — to see which network a crawler comes from, to tell scrapers apart, to have something to block by. An address is personal data, and what may be kept without asking the visitor depends on the law your site answers to; that decision is yours."
 msgstr "По умолчанию не сохраняется ничего, что идентифицирует посетителя: посетитель — это односторонний хеш адреса и браузера, который меняется каждый день. Каждый переключатель ниже сохраняет больше — чтобы видеть, из какой сети приходит робот, различать парсеры и иметь то, по чему можно блокировать. Адрес — это персональные данные, и то, что можно хранить, не спрашивая посетителя, зависит от закона, которому подчиняется ваш сайт; это решение за вами."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:225
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:232
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:417
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:732
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1378
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1390
 #, elixir-autogen, elixir-format
 msgid "IP address"
 msgstr "IP-адрес"
@@ -1789,8 +1773,8 @@ msgstr "Сохраняется один раз на посетителя, в н�
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:192
 #: lib/phoenix_kit_web_analytics/web/rate_limits_live.ex:49
 #: lib/phoenix_kit_web_analytics/web/rate_limits_live.ex:208
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:226
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1381
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:233
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1393
 #, elixir-autogen, elixir-format
 msgid "Network"
 msgstr "Сеть"
@@ -1815,8 +1799,8 @@ msgstr "Один месяц"
 msgid "One week"
 msgstr "Одна неделя"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:283
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1380
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:290
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1392
 #, elixir-autogen, elixir-format
 msgid "Request headers"
 msgstr "Заголовки запроса"
@@ -1848,18 +1832,18 @@ msgstr "Пока не изменится адрес или браузер"
 
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:163
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:196
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:277
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1379
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:284
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1391
 #, elixir-autogen, elixir-format
 msgid "User-Agent"
 msgstr "User-Agent"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1367
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1379
 #, elixir-autogen, elixir-format
 msgid "Visitor profiles"
 msgstr "Профили посетителей"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:274
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:281
 #, elixir-autogen, elixir-format
 msgid "What the browser sent"
 msgstr "Что отправил браузер"
@@ -1926,22 +1910,22 @@ msgstr "Всё время"
 msgid "As a list"
 msgstr "Списком"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:246
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:253
 #, elixir-autogen, elixir-format
 msgid "Bot score"
 msgstr "Оценка бота"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1272
+#: lib/phoenix_kit_web_analytics/web/components.ex:1280
 #, elixir-autogen, elixir-format
 msgid "Browser under automation"
 msgstr "Браузер под управлением автоматики"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1276
+#: lib/phoenix_kit_web_analytics/web/components.ex:1284
 #, elixir-autogen, elixir-format
 msgid "Device and User-Agent disagree"
 msgstr "Устройство и User-Agent расходятся"
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:227
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:234
 #, elixir-autogen, elixir-format
 msgid "Device hash"
 msgstr "Хеш устройства"
@@ -1956,12 +1940,12 @@ msgstr "Разные хеши устройств среди них — у той
 msgid "Everyone"
 msgstr "Все"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1278
+#: lib/phoenix_kit_web_analytics/web/components.ex:1286
 #, elixir-autogen, elixir-format
 msgid "Graphics drawn in software"
 msgstr "Графика отрисована программно"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1282
+#: lib/phoenix_kit_web_analytics/web/components.ex:1290
 #, elixir-autogen, elixir-format
 msgid "HTTP/1.0"
 msgstr "HTTP/1.0"
@@ -1971,7 +1955,7 @@ msgstr "HTTP/1.0"
 msgid "Highest score"
 msgstr "Наивысшая оценка"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1277
+#: lib/phoenix_kit_web_analytics/web/components.ex:1285
 #, elixir-autogen, elixir-format
 msgid "Hosting provider's network"
 msgstr "Сеть хостинг-провайдера"
@@ -1992,7 +1976,7 @@ msgstr "Последний визит"
 msgid "Latest visit"
 msgstr "Последний визит"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1265
+#: lib/phoenix_kit_web_analytics/web/components.ex:1273
 #, elixir-autogen, elixir-format
 msgid "Likely a bot"
 msgstr "Вероятно, бот"
@@ -2030,42 +2014,42 @@ msgstr "Требует сохранения владельца сети и ге�
 msgid "Networks"
 msgstr "Сети"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1275
+#: lib/phoenix_kit_web_analytics/web/components.ex:1283
 #, elixir-autogen, elixir-format
 msgid "Never ran JavaScript"
 msgstr "JavaScript ни разу не выполнялся"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1288
+#: lib/phoenix_kit_web_analytics/web/components.ex:1296
 #, elixir-autogen, elixir-format
 msgid "No Accept header"
 msgstr "Нет заголовка Accept"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1285
+#: lib/phoenix_kit_web_analytics/web/components.ex:1293
 #, elixir-autogen, elixir-format
 msgid "No Accept-Language header"
 msgstr "Нет заголовка Accept-Language"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1286
+#: lib/phoenix_kit_web_analytics/web/components.ex:1294
 #, elixir-autogen, elixir-format
 msgid "No Sec-Fetch headers"
 msgstr "Нет заголовков Sec-Fetch"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1273
+#: lib/phoenix_kit_web_analytics/web/components.ex:1281
 #, elixir-autogen, elixir-format
 msgid "No User-Agent"
 msgstr "Нет User-Agent"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1280
+#: lib/phoenix_kit_web_analytics/web/components.ex:1288
 #, elixir-autogen, elixir-format
 msgid "No browser language"
 msgstr "Не задан язык браузера"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1287
+#: lib/phoenix_kit_web_analytics/web/components.ex:1295
 #, elixir-autogen, elixir-format
 msgid "No client-hint headers"
 msgstr "Нет заголовков Client Hints"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1279
+#: lib/phoenix_kit_web_analytics/web/components.ex:1287
 #, elixir-autogen, elixir-format
 msgid "No screen or window size"
 msgstr "Нет размера экрана или окна"
@@ -2085,22 +2069,22 @@ msgstr "О посетителях пока ничего не сохраняет�
 msgid "Nothing to group by."
 msgstr "Не по чему группировать."
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1267
+#: lib/phoenix_kit_web_analytics/web/components.ex:1275
 #, elixir-autogen, elixir-format
 msgid "Nothing unusual"
 msgstr "Ничего необычного"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1274
+#: lib/phoenix_kit_web_analytics/web/components.ex:1282
 #, elixir-autogen, elixir-format
 msgid "Pages faster than a person reads"
 msgstr "Страницы быстрее, чем читает человек"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1281
+#: lib/phoenix_kit_web_analytics/web/components.ex:1289
 #, elixir-autogen, elixir-format
 msgid "Phone User-Agent from a server"
 msgstr "User-Agent телефона с сервера"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1284
+#: lib/phoenix_kit_web_analytics/web/components.ex:1292
 #, elixir-autogen, elixir-format
 msgid "Phone without a touch screen"
 msgstr "Телефон без сенсорного экрана"
@@ -2110,8 +2094,8 @@ msgstr "Телефон без сенсорного экрана"
 msgid "Remove this filter"
 msgstr "Убрать этот фильтр"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1258
-#: lib/phoenix_kit_web_analytics/web/components.ex:1271
+#: lib/phoenix_kit_web_analytics/web/components.ex:1260
+#: lib/phoenix_kit_web_analytics/web/components.ex:1279
 #, elixir-autogen, elixir-format
 msgid "Says it is a bot"
 msgstr "Называет себя ботом"
@@ -2133,7 +2117,7 @@ msgid "Subnets"
 msgstr "Подсети"
 
 #: lib/phoenix_kit_web_analytics/web/bots_live.ex:341
-#: lib/phoenix_kit_web_analytics/web/components.ex:1266
+#: lib/phoenix_kit_web_analytics/web/components.ex:1274
 #, elixir-autogen, elixir-format
 msgid "Suspicious"
 msgstr "Подозрительные"
@@ -2173,7 +2157,7 @@ msgstr "Посетители по тому, насколько они похож
 msgid "What the client script can measure about the device — screen, time zone, languages, processor, graphics card, fonts, how it draws a canvas and renders a sound — and a hash of them that stays the same when the visitor's address changes. This is browser fingerprinting: it recognises a scraper across the addresses it rotates through, and a person across theirs. Needs the client script switched on."
 msgstr "То, что клиентский скрипт может измерить об устройстве — экран, часовой пояс, языки, процессор, видеокарта, шрифты, как оно рисует canvas и рендерит звук — и их хеш, который не меняется при смене адреса посетителя. Это снятие отпечатка браузера: оно узнаёт скрейпер на всех адресах, которые он перебирает, и человека — на его адресах. Требует включённого клиентского скрипта."
 
-#: lib/phoenix_kit_web_analytics/web/session_live.ex:260
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:267
 #, elixir-autogen, elixir-format
 msgid "What the device measured"
 msgstr "Что измерило устройство"
@@ -2282,7 +2266,7 @@ msgstr "Сведения, измерения устройства и запис�
 #: lib/phoenix_kit_web_analytics/data_collection.ex:77
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:300
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:420
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1382
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1394
 #, elixir-autogen, elixir-format
 msgid "Device measurements"
 msgstr "Измерения устройства"
@@ -2548,7 +2532,7 @@ msgstr "cookie (сессия сайта)"
 msgid "A visitor is counted once each day they open a page. Returning on another day counts again, whatever the visitor ID rotation."
 msgstr "Посетитель учитывается один раз за каждый день, когда он открывает страницу. Возвращение в другой день учитывается снова при любой частоте смены ID посетителя."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1383
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1395
 #, elixir-autogen, elixir-format
 msgid "All visitor profiles"
 msgstr "Все профили посетителей"
@@ -2563,17 +2547,17 @@ msgstr "Не удалось удалить сохранённые данные �
 msgid "Daily unique visitors added across the period."
 msgstr "Сумма уникальных посетителей за каждый день периода."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1396
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1408
 #, elixir-autogen, elixir-format
 msgid "Remove stored data"
 msgstr "Удалить сохранённые данные"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1376
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1388
 #, elixir-autogen, elixir-format
 msgid "Remove stored profile data"
 msgstr "Удалить сохранённые данные профилей"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1390
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1402
 #, elixir-autogen, elixir-format
 msgid "Remove the selected data from every profile? This cannot be undone. Switch its collection setting off first to prevent new data being stored."
 msgstr "Удалить выбранные данные из всех профилей? Это действие нельзя отменить. Сначала отключите их сбор, чтобы новые данные не сохранялись."
@@ -2613,7 +2597,7 @@ msgstr[0] "Адреса из %{count} сети, указанной ниже ил
 msgstr[1] "Адреса из %{count} сетей, указанных ниже или в конфигурации приложения (internal_networks)."
 msgstr[2] "Адреса из %{count} сетей, указанных ниже или в конфигурации приложения (internal_networks)."
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1283
+#: lib/phoenix_kit_web_analytics/web/components.ex:1291
 #, elixir-autogen, elixir-format
 msgid "Browser years out of date"
 msgstr "Браузер устарел на годы"
@@ -2733,7 +2717,7 @@ msgstr[0] "%{count} запрос из заблокированной сети о
 msgstr[1] "%{count} запроса из заблокированных сетей отклонены."
 msgstr[2] "%{count} запросов из заблокированных сетей отклонены."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1059
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1071
 #, elixir-autogen, elixir-format
 msgid "%{count} rule installed"
 msgid_plural "%{count} rules installed"
@@ -2780,7 +2764,7 @@ msgid "Blocked network"
 msgstr "Заблокированная сеть"
 
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:438
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1091
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1103
 #, elixir-autogen, elixir-format
 msgid "Blocked networks"
 msgstr "Заблокированные сети"
@@ -2810,7 +2794,7 @@ msgstr "Последние отказы"
 msgid "Limit hit"
 msgstr "Превышенный лимит"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1082
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1094
 #, elixir-autogen, elixir-format
 msgid "Log only counts every request and records the ones over a limit without refusing them — to see what a limit would do before it does it."
 msgstr "«Только журнал» учитывает каждый запрос и записывает превысившие лимит, не отказывая им, — чтобы увидеть, что сделал бы лимит, прежде чем он начнёт это делать."
@@ -2876,11 +2860,11 @@ msgstr "На посетителя"
 msgid "Please wait %{seconds} seconds and try again."
 msgstr "Подождите %{seconds} с и попробуйте снова."
 
-#: lib/phoenix_kit_web_analytics.ex:219
+#: lib/phoenix_kit_web_analytics.ex:220
 #: lib/phoenix_kit_web_analytics/web/rate_limits_live.ex:24
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:437
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1053
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1069
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1065
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1081
 #, elixir-autogen, elixir-format
 msgid "Rate limits"
 msgstr "Ограничения запросов"
@@ -2906,7 +2890,7 @@ msgstr "Обновить"
 msgid "Refused"
 msgstr "Отклонён"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1098
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1110
 #, elixir-autogen, elixir-format
 msgid "Refused with 403 on every path the rate-limit plug covers, while rate limits aren't off. One address or network per line, nothing wider than /8 (IPv4) or /16 (IPv6). Only what you enter here is blocked — nothing is ever added by itself. The addresses aren't written into the activity log."
 msgstr "Отклоняются с кодом 403 на каждом пути, который охватывает плаг ограничения запросов, пока ограничения не выключены. Один адрес или сеть на строку, не шире /8 (IPv4) или /16 (IPv6). Блокируется только то, что вы вводите здесь, — ничего не добавляется само. Адреса не записываются в журнал действий."
@@ -2939,7 +2923,7 @@ msgstr "Правила берутся из RateLimit.Plug в роутере са
 msgid "The last %{count} requests over a limit or from a blocked network, newest first, on this server. The network is shown whole only when Settings keeps whole addresses; otherwise its /24 or /48. Paths never include a query string."
 msgstr "Последние %{count} запросов сверх лимита или из заблокированной сети, новые сверху, на этом сервере. Сеть показывается целиком, только если в настройках хранятся полные адреса; иначе её /24 или /48. Пути никогда не содержат строку запроса."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1055
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1067
 #, elixir-autogen, elixir-format
 msgid "The limits themselves are rules in the site's code (RateLimit.Plug in the router): each request they cover is counted for its visitor and for its network. The internal networks and staff are never limited. Counters and refusals live in memory; nothing about them is stored."
 msgstr "Сами лимиты — это правила в коде сайта (RateLimit.Plug в роутере): каждый запрос, на который они распространяются, учитывается для посетителя и для его сети. Внутренние сети и сотрудники никогда не ограничиваются. Счётчики и отказы хранятся в памяти; о них ничего не сохраняется."
@@ -2971,7 +2955,7 @@ msgstr "API %{method} · %{status}"
 
 #: lib/phoenix_kit_web_analytics/web/events_live.ex:239
 #: lib/phoenix_kit_web_analytics/web/settings_live.ex:410
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1152
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1164
 #, elixir-autogen, elixir-format
 msgid "API requests"
 msgstr "Запросы к API"
@@ -2997,7 +2981,7 @@ msgstr "Ответы API"
 msgid "No API requests recorded in this period."
 msgstr "За этот период запросов к API не записано."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1159
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1171
 #, elixir-autogen, elixir-format
 msgid "Off while empty. Requests to these paths — one pattern per line, a trailing * matches a prefix — are recorded with their method and status, whatever they answer (2xx to 4xx), on the Events page. They are not page views and join no visit, so no other number changes. At most 60 a minute per visitor are kept."
 msgstr "Выключено, пока поле пустое. Запросы к этим путям — один шаблон на строку, * в конце совпадает с префиксом — записываются с методом и статусом, что бы они ни ответили (от 2xx до 4xx), на странице «События». Это не просмотры страниц, и они не входят ни в один визит, поэтому никакие другие числа не меняются. Сохраняется не более 60 в минуту на посетителя."
@@ -3032,8 +3016,8 @@ msgstr "Обновление…"
 msgid "The rate-limit counters are not running on this server, so nothing is limited: every request is let through."
 msgstr "Счётчики ограничения частоты на этом сервере не запущены, поэтому ничего не ограничивается: каждый запрос пропускается."
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1413
-#: lib/phoenix_kit_web_analytics/web/components.ex:1415
+#: lib/phoenix_kit_web_analytics/web/components.ex:1421
+#: lib/phoenix_kit_web_analytics/web/components.ex:1423
 #, elixir-autogen, elixir-format
 msgid "%{value} pp"
 msgstr "%{value} п.п."
@@ -3059,7 +3043,7 @@ msgstr[2] "%{count} визитов, признанных автоматичес�
 msgid "Bots that say so in their User-Agent are dropped before they are stored, so they are not counted here. Switch on “Record bot traffic” in Settings to count and name them."
 msgstr "Боты, которые называют себя ботами в User-Agent, отбрасываются до сохранения, поэтому здесь не учитываются. Включите «Записывать трафик ботов» в настройках, чтобы считать и называть их."
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1259
+#: lib/phoenix_kit_web_analytics/web/components.ex:1261
 #, elixir-autogen, elixir-format
 msgid "Browser prefetch, not yet a visit"
 msgstr "Предзагрузка браузером, ещё не визит"
@@ -3143,7 +3127,7 @@ msgstr "Последние 14 дней"
 msgid "Last day of the range"
 msgstr "Последний день периода"
 
-#: lib/phoenix_kit_web_analytics/web/components.ex:1260
+#: lib/phoenix_kit_web_analytics/web/components.ex:1262
 #, elixir-autogen, elixir-format
 msgid "Marked by the site's own code"
 msgstr "Отмечено кодом самого сайта"
@@ -3174,22 +3158,22 @@ msgstr "Боты распознаются по имени, которое отп
 msgid "Yes — its pages never ran JavaScript (no live connection or client-script report)"
 msgstr "Да — на его страницах так и не выполнился JavaScript (ни live-подключения, ни отчёта клиентского скрипта)"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1419
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1431
 #, elixir-autogen, elixir-format
 msgid "How far the daily rollup has got can't be read right now."
 msgstr "Сейчас не удаётся узнать, до какого дня дошла ежедневная сводка."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1417
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1429
 #, elixir-autogen, elixir-format
 msgid "No day has been rolled up yet."
 msgstr "Ещё ни один день не сведён."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1421
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1433
 #, elixir-autogen, elixir-format
 msgid "Rolled up through %{date}."
 msgstr "Сведено по %{date}."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1423
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1435
 #, elixir-autogen, elixir-format
 msgid "That is %{days} days behind: a rollup pass keeps failing (see the log). Reports for days past the raw-event retention are missing until it catches up."
 msgstr "Это отставание на %{days} дн.: проход сводки раз за разом не удаётся (см. журнал). Отчёты за дни старше срока хранения сырых событий будут отсутствовать, пока она не догонит."
@@ -3204,7 +3188,7 @@ msgstr "Посетители по времени"
 msgid "Follows the period only, not the other choices on this page: every visit the bot rules took out of the reports."
 msgstr "Учитывает только период, а не другие настройки на этой странице: все визиты, которые правила для ботов исключили из отчётов."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1325
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1337
 #, elixir-autogen, elixir-format
 msgid "Counted apart for visitor alerts and event alerts. Beyond this, the next alert says how many were held back. 0 means no limit."
 msgstr "Считается отдельно для уведомлений о посетителях и о событиях. Сверх этого следующее уведомление сообщит, сколько было пропущено. 0 — без ограничений."
@@ -3244,12 +3228,12 @@ msgstr "Один шаблон на строку. Звёздочка в конц�
 msgid "a campaign"
 msgstr "кампания"
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1413
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1425
 #, elixir-autogen, elixir-format
 msgid "Automatic deletion is off: nothing is deleted on its own."
 msgstr "Автоматическое удаление выключено: ничего не удаляется само."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1412
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1424
 #, elixir-autogen, elixir-format
 msgid "Automatic deletion is on."
 msgstr "Автоматическое удаление включено."
@@ -3294,7 +3278,7 @@ msgstr "Прекратить запись посещений? Сохранённ
 msgid "Stop recording visits? Stored data is kept. Automatic deletion is off, so nothing is deleted."
 msgstr "Прекратить запись посещений? Сохранённые данные остаются. Автоматическое удаление выключено, поэтому ничего не удаляется."
 
-#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1233
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1245
 #, elixir-autogen, elixir-format
 msgid "Used once automatic deletion is on (under Collection). 0 keeps recordings forever."
 msgstr "Используется, когда автоматическое удаление включено (в разделе «Сбор данных»). 0 — хранить записи всегда."
@@ -3303,3 +3287,44 @@ msgstr "Используется, когда автоматическое уда
 #, elixir-autogen, elixir-format
 msgid "Used once automatic deletion is on. 0 keeps raw events and visitor profiles forever."
 msgstr "Используется, когда автоматическое удаление включено. 0 — хранить исходные события и профили посетителей всегда."
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:121
+#, elixir-autogen, elixir-format
+msgid "Also count the traffic Settings leave out of the statistics: the site's own people and their networks, and hosting networks."
+msgstr "Учитывать и трафик, который настройки исключают из статистики: сотрудников сайта и их сети, а также сети хостинга."
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:133
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:237
+#, elixir-autogen, elixir-format
+msgid "Flagged traffic"
+msgstr "Помеченный трафик"
+
+#: lib/phoenix_kit_web_analytics/traffic_flags.ex:92
+#, elixir-autogen, elixir-format
+msgid "Hosting network"
+msgstr "Сеть хостинга"
+
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1050
+#, elixir-autogen, elixir-format
+msgid "Leave out hosting networks"
+msgstr "Исключать сети хостинга"
+
+#: lib/phoenix_kit_web_analytics/web/components.ex:1266
+#, elixir-autogen, elixir-format
+msgid "Marked “%{reason}” by the site"
+msgstr "Помечено сайтом: «%{reason}»"
+
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:945
+#, elixir-autogen, elixir-format
+msgid "Visits by the site's own people are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Flagged traffic. Only the mark is stored, never an address."
+msgstr "Визиты сотрудников сайта сохраняются с пометкой и исключаются из статистики, оповещений и записей — ничего не удаляется. Снимите флажок, чтобы снова учитывать этот вид; отчёт покажет всё с переключателем «Помеченный трафик». Хранится только пометка, никогда не адрес."
+
+#: lib/phoenix_kit_web_analytics/web/settings_live.ex:1053
+#, elixir-autogen, elixir-format
+msgid "Visits from the networks of hosting providers, clouds and VPN services, where bot farms run real browsers from — the networks the app's config lists (hosting_asns, hosting_asn?), or that the geo resolver calls a hosting provider's. Nobody is blocked: a person on a VPN is counted apart, and the reports can show these visits on their own."
+msgstr "Визиты из сетей хостинг-провайдеров, облаков и VPN-сервисов, откуда фермы ботов запускают настоящие браузеры, — сетей, которые перечислены в конфигурации приложения (hosting_asns, hosting_asn?) или которые геосервис относит к хостинг-провайдерам. Никто не блокируется: человек с VPN учитывается отдельно, а отчёты могут показать эти визиты отдельно."
+
+#: lib/phoenix_kit_web_analytics/web/session_live.ex:138
+#, elixir-autogen, elixir-format
+msgid "Yes — marked “%{reason}” by the site"
+msgstr "Да — помечено сайтом: «%{reason}»"
