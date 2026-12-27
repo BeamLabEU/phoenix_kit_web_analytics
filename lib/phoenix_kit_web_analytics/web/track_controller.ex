@@ -31,10 +31,9 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
 
   Beyond that: anyone can POST here and inflate counts, exactly as with every
   client-side analytics product. The client script's clicks, scroll reports
-  and exits are held to 60 a minute per visitor and 360 per address by
-  default (`PhoenixKitWebAnalytics.Config.client_hits_per_minute/0`); page views and custom events are not. Leave
-  the beacon off unless you need custom events, and put per-IP rate limiting
-  in front of it if you do.
+  and exits, and custom events, are held to 60 a minute per visitor and 360
+  per address by default (`PhoenixKitWebAnalytics.Config.client_hits_per_minute/0`);
+  page views go through the collector's speed rule instead.
 
   Both actions answer the same way whether or not the beacon is enabled — a
   disabled beacon is not an error the page should surface, and the response
@@ -207,10 +206,11 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
   # per-visitor ceiling a minute, and — since the visitor ID includes the
   # User-Agent, which a sender can change at will — to a wider one per
   # address. A page sends a handful; far more is someone filling the table.
-  # Page views and custom events aren't limited here (the beacon's page
-  # views go through the collector's speed rule).
+  # Custom events share that ceiling: a page raises a few, and with the client
+  # script on the endpoint is public. Page views aren't limited here (they go
+  # through the collector's speed rule).
   defp within_rate?(conn, params, config) do
-    if BeaconPayload.client_script_hit?(params),
+    if BeaconPayload.client_script_hit?(params) or BeaconPayload.event_type(params) == "event",
       do: client_hit_room?(Tracking.client_ip(conn), user_agent(conn), config),
       else: true
   end
@@ -228,7 +228,10 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
               limit * Config.client_hits_address_factor()
 
         unless room?,
-          do: Logger.debug("[WebAnalytics] dropped a client-script hit: over the per-minute rate")
+          do:
+            Logger.debug(
+              "[WebAnalytics] dropped a client-script hit or custom event: over the per-minute rate"
+            )
 
         room?
 
@@ -268,7 +271,9 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
   # The size limits hold for every content type. A JSON body is parsed by the
   # host endpoint's `Plug.Parsers` long before this (whose own limit is
   # megabytes), so a declared length over the cap is dropped here too, before
-  # anything is validated or inspected.
+  # anything is validated or inspected. A parsed body that declared no length
+  # (chunked, or HTTP/2 without the header) is measured as parsed instead;
+  # the decoded terms run a little larger than the JSON, hence the margin.
   defp with_body_params(conn, params, max \\ @max_body) do
     cond do
       too_large?(conn, max) ->
@@ -281,9 +286,16 @@ defmodule PhoenixKitWebAnalytics.Web.TrackController do
           {:error, _reason} -> {conn, %{}}
         end
 
+      parsed_too_large?(conn, params, max) ->
+        {conn, %{}}
+
       true ->
         {conn, params}
     end
+  end
+
+  defp parsed_too_large?(conn, params, max) do
+    get_req_header(conn, "content-length") == [] and :erlang.external_size(params) > max * 2
   end
 
   defp too_large?(conn, max) do

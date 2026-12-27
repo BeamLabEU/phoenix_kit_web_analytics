@@ -95,6 +95,16 @@ defmodule PhoenixKitWebAnalytics.LiveHookTest do
       assert events("pageview") == []
     end
 
+    # Found in review: LiveView raises on a handle_params hook when the
+    # socket has no router (a LiveView rendered with live_render from a
+    # controller), so the view crashed on join.
+    test "a connected LiveView without a router is left alone" do
+      socket = %{connected_socket(%{"_mounts" => 0}) | router: nil}
+
+      assert {:cont, socket} = LiveHook.on_mount(:track_navigation, %{}, %{}, socket)
+      assert socket.private.lifecycle.handle_params == []
+    end
+
     test "the same live navigation on its first mount (_mounts 0) is recorded" do
       # The positive control for the reconnect test above: same socket shape,
       # `_mounts` 0 — proves the harness really exercises the hook.

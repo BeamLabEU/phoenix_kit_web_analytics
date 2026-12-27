@@ -126,6 +126,21 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
       assert Enum.any?(events(), &(&1.event_name == "justright"))
     end
 
+    # Found in review: without a Content-Length (chunked, HTTP/2) a parsed
+    # JSON body passed whatever its size.
+    test "a parsed JSON body with no length declared is measured as parsed", %{conn: conn} do
+      conn =
+        post(conn, @beacon_path, %{
+          "n" => "chunked",
+          "p" => "/pricing",
+          "junk" => String.duplicate("x", 40_000)
+        })
+
+      assert conn.status == 204
+      assert get_req_header(conn, "content-length") == []
+      refute Enum.any?(events(), &(&1.event_name == "chunked"))
+    end
+
     # Regression: an empty or undecodable body used to fall back to params %{},
     # which BeaconPayload.kind/1 reads as a page view — junk POSTs counted as
     # views of "/".
@@ -433,6 +448,8 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
     setup do
       start_supervised!(PhoenixKitWebAnalytics.BotSignals)
       enable_tracking(%{"web_analytics_client_script" => "true"})
+      # The ceiling counts per clock minute: a test's posts must share one.
+      await_fresh_minute()
 
       on_exit(fn ->
         Application.delete_env(:phoenix_kit_web_analytics, :client_hits_per_minute)
@@ -464,15 +481,16 @@ defmodule PhoenixKitWebAnalytics.Web.TrackControllerTest do
       assert length(events()) == 6
     end
 
-    test "custom events are not limited, and 0 turns the ceiling off", %{conn: conn} do
+    test "custom events meet the same ceiling, and 0 turns it off", %{conn: conn} do
       Application.put_env(:phoenix_kit_web_analytics, :client_hits_per_minute, 1)
 
       for _ <- 1..3, do: post(conn, @beacon_path, %{"n" => "signup", "p" => "/pricing"})
-      assert length(events()) == 3
+      assert length(events()) == 1
 
       Application.put_env(:phoenix_kit_web_analytics, :client_hits_per_minute, 0)
+      for _ <- 1..3, do: post(conn, @beacon_path, %{"n" => "signup", "p" => "/pricing"})
       for _ <- 1..3, do: post(conn, @beacon_path, @rated_click)
-      assert length(events()) == 6
+      assert length(events()) == 7
     end
   end
 end
