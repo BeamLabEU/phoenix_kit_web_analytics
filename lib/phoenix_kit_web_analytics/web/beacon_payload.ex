@@ -35,7 +35,8 @@ defmodule PhoenixKitWebAnalytics.Web.BeaconPayload do
     * `props` — custom event properties
     * `k` — a click's kind: `"click"`, `"outbound"`, `"download"`, `"contact"`;
       `x` — what was clicked (a host + path, a file name, a label)
-    * `ms` — visible time on the page (`"leave"`); `sd` — scroll depth 0–100
+    * `ms` — visible time on the page (`"leave"`); `a` — how long ago the page
+      opened, visible or not (`"leave"`); `sd` — scroll depth 0–100
     * `s` — the device's measurements (`"signals"`), validated by
       `PhoenixKitWebAnalytics.Signals` — never part of a hit
 
@@ -53,6 +54,8 @@ defmodule PhoenixKitWebAnalytics.Web.BeaconPayload do
   # client measures visible time, so larger values are a broken or hostile
   # client.
   @max_engaged_ms 4 * 60 * 60 * 1000
+  # A tab can stay open far longer than it is looked at.
+  @max_page_age_ms 24 * 60 * 60 * 1000
 
   @doc """
   Builds the hit map for `params` received on `conn`.
@@ -224,13 +227,17 @@ defmodule PhoenixKitWebAnalytics.Web.BeaconPayload do
   defp kind_attrs(:leave, params) do
     engaged_ms = milliseconds(params["ms"])
     now = DateTime.utc_now()
+    # Visible time is not the page's age: a page loaded in a background tab
+    # and looked at later opened well before now - ms. The page's own age
+    # (`a`) anchors it when sent; an older script sends only `ms`.
+    opened_ms = max(page_age(params["a"]) || 0, engaged_ms || 0)
 
     %{
       event_type: "leave",
       engaged_ms: engaged_ms,
       scroll_depth: percent(params["sd"]),
       # The leave belongs to the session its page view opened.
-      session_anchor: DateTime.add(now, -(engaged_ms || 0), :millisecond),
+      session_anchor: DateTime.add(now, -opened_ms, :millisecond),
       inserted_at: now,
       metadata: %{"source" => "client_script"}
     }
@@ -243,6 +250,10 @@ defmodule PhoenixKitWebAnalytics.Web.BeaconPayload do
   defp milliseconds(value) when is_integer(value), do: value |> max(0) |> min(@max_engaged_ms)
   defp milliseconds(value) when is_float(value), do: value |> round() |> milliseconds()
   defp milliseconds(_value), do: nil
+
+  defp page_age(value) when is_integer(value), do: value |> max(0) |> min(@max_page_age_ms)
+  defp page_age(value) when is_float(value), do: value |> round() |> page_age()
+  defp page_age(_value), do: nil
 
   defp cap_value(value) when is_binary(value), do: truncate(value, @max_prop_bytes)
   defp cap_value(value) when is_number(value) or is_boolean(value), do: value
