@@ -257,6 +257,14 @@ can't, stays optional, and never writes a cookie or storage.
   that transaction. Rollups hold only `traffic_flags = 0` and `not is_bot`;
   a report filter carries its `excluded_flags` mask, and any mask other than
   "every bit" (or `flagged: true`) reads raw.
+- **Only the server says why a row is a bot's.** `metadata["bot"]`,
+  `"bot_name"` and `"bot_manual"` are stripped from a hit's metadata
+  (`Collector.name_bot/2`, compared after NUL-stripping, since the changeset
+  strips NUL from keys). A hand mark (`Bots.mark/3`) sets `"bot_manual"`,
+  which makes the visit's later hits inherit it; `Bots.unmark/3` lifts only
+  those. Hand marks and the rollup rebuild run under the retention lock
+  (`Retention.with_lock/2`). Custom reasons reach `DailyBot` through
+  `Bots.reason/1`'s rule (varchar(20)), capped per site and day.
 - **A speculative prefetch is a bot, never the visitor.** `bot: "prefetch"`
   forces `is_bot`, ignores `track_bots?`, and hashes the visitor on its own
   input, so Chrome's prerender from a person's own browser neither starts nor

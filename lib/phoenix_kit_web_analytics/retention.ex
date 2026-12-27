@@ -91,6 +91,9 @@ defmodule PhoenixKitWebAnalytics.Retention do
   # to report, a two-hour window, and a pass that may run up to an hour late.
   @settle_seconds 5 * 3600
   @max_dim_rows 5_000
+  @max_custom_reasons 20
+  # The reasons the daily bot rollup names by itself (Dimensions.bots/1).
+  @rule_reasons ~w(no_js rate webdriver prefetch user_agent other)
   @backfill_batch 5_000
   @max_backfill_batches 100
   @backfill_key "web_analytics_session_starts_backfilled"
@@ -282,6 +285,87 @@ defmodule PhoenixKitWebAnalytics.Retention do
   end
 
   @doc """
+  Runs `fun` holding the lock the hourly pass holds, on one connection, so
+  the two never change or rebuild the same days side by side. Waits up to
+  `:wait_ms` (60 s by default) for a running pass, then gives up with
+  `{:error, :busy}`. `:timeout` bounds the whole call (an hour by default).
+  For a change made by hand to events that are already rolled up — see
+  `PhoenixKitWebAnalytics.Bots.mark/3`.
+  """
+  @spec with_lock((-> result), keyword()) :: result | {:error, :busy} when result: term()
+  def with_lock(fun, opts \\ []) when is_function(fun, 0) do
+    # On a checked-out connection the pool times the whole checkout, not each
+    # query: the default 15 s would cut a rebuild of more than a few days.
+    repo().checkout(
+      fn ->
+        if wait_for_lock(Keyword.get(opts, :wait_ms, 60_000)) do
+          try do
+            fun.()
+          after
+            PhoenixKitWebAnalytics.ReportCache.clear()
+            unlock()
+          end
+        else
+          {:error, :busy}
+        end
+      end,
+      timeout: Keyword.get(opts, :timeout, :timer.hours(1))
+    )
+  end
+
+  defp wait_for_lock(wait_ms) do
+    cond do
+      try_lock() ->
+        true
+
+      wait_ms <= 0 ->
+        false
+
+      true ->
+        Process.sleep(min(wait_ms, 1_000))
+        wait_for_lock(wait_ms - 1_000)
+    end
+  end
+
+  @doc """
+  Splits `dates` into the days that can be rolled up again from their raw
+  events and the ones that can't. Ask before changing their events, under
+  `with_lock/2`.
+
+  A day can be when it is complete (before today: today's reports read raw
+  events anyway) and its raw events are whole: not past the retention
+  horizon, where a pass may have deleted half of it, and — for a day rolled
+  up already — still counting at least the page views, events and exits its
+  rollup holds (fewer means some were pruned under a shorter retention since
+  raised). Rolling such a day again would replace its totals with what is
+  left.
+  """
+  @spec rebuildable_days([Date.t()]) :: {[Date.t()], [Date.t()]}
+  def rebuildable_days(dates) when is_list(dates) do
+    today = Date.utc_today()
+
+    dates
+    |> Enum.uniq()
+    |> Enum.sort(Date)
+    |> Enum.split_with(fn date ->
+      Date.compare(date, today) == :lt and not pruning?(date) and
+        not (day_has_rows?(date) and raw_below_rollup?(date))
+    end)
+  end
+
+  @doc """
+  Rolls `dates` up again (`rollup_day/1`), whatever their raw totals now
+  are: taking traffic out is the point. Only for days `rebuildable_days/1`
+  allowed before their events changed, under `with_lock/2`. Returns
+  `%{rebuilt: dates, failed: dates}`.
+  """
+  @spec rebuild_days([Date.t()]) :: %{rebuilt: [Date.t()], failed: [Date.t()]}
+  def rebuild_days(dates) when is_list(dates) do
+    {rebuilt, failed} = Enum.split_with(dates, &(rollup_day(&1) == :ok))
+    %{rebuilt: rebuilt, failed: failed}
+  end
+
+  @doc """
   Aggregates one day into `DailyStat` rows, one per site, with its
   breakdowns (`DailyDim`) and bot traffic (`DailyBot`). `bots: false` leaves
   the day's `DailyBot` rows as they are.
@@ -415,8 +499,42 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: e.traffic_flags == 0
       )
 
-    (repo().all(Dimensions.bots(day), slow()) ++ repo().all(Dimensions.bots_total(day), slow()))
+    (cap_reasons(repo().all(Dimensions.bots(day), slow())) ++
+       repo().all(Dimensions.bots_total(day), slow()))
     |> Enum.map(&bot_row(&1, date, now))
+  end
+
+  # A host's own reasons (`Bots.reason/1`) are short but not few: a host
+  # passing something per-request as `bot:` would write a row per value
+  # into a rollup that is never pruned. Past the #{@max_custom_reasons} with the most visits
+  # per site and day they count as "other" — summed, so a visit two such
+  # reasons judged counts twice there, as it does across rules.
+  defp cap_reasons(rows) do
+    {fixed, custom} = Enum.split_with(rows, &(&1.reason in @rule_reasons))
+
+    folded =
+      custom
+      |> Enum.group_by(& &1.site)
+      |> Enum.flat_map(fn {_site, site_rows} ->
+        {kept, rest} =
+          site_rows
+          |> Enum.sort_by(&{-&1.visits, -&1.hits, &1.reason})
+          |> Enum.split(@max_custom_reasons)
+
+        kept ++ Enum.map(rest, &%{&1 | reason: "other"})
+      end)
+
+    (fixed ++ folded)
+    |> Enum.group_by(&{&1.site, &1.reason, &1.bot_name})
+    |> Enum.map(fn {_key, [first | _] = group} ->
+      Enum.reduce([:hits, :pageviews, :visits, :visitors], first, fn metric, row ->
+        Map.put(
+          row,
+          metric,
+          group |> Enum.map(&to_integer_if_decimal(Map.fetch!(&1, metric))) |> Enum.sum()
+        )
+      end)
+    end)
   end
 
   defp replace_bots(_date, _sites, :keep), do: :ok

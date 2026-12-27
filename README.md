@@ -504,6 +504,45 @@ all — a tab left open without a click until it closes. Every hourly pass also
 lifts it from the last day's visits whose visitor has shown JavaScript since,
 however that report arrived.
 
+**Marking by hand.** Traffic you've found to be a bot's after the fact — a
+scraper you have since blocked, a farm from one network — is marked from
+code, without SQL, and the affected days' rollups are rebuilt
+(`PhoenixKitWebAnalytics.Bots`):
+
+```elixir
+alias PhoenixKitWebAnalytics.Bots
+
+# Count first; nothing is written.
+Bots.mark({:visitors, ids}, "scraper", dry_run: true)
+
+# Mark, rebuild the days, and log it (actor and note go to the activity log).
+{:ok, %{events: n, rebuilt: days, skipped: kept}} =
+  Bots.mark({:visitors, ids}, "scraper", note: "blocked on Dec 20", actor_uuid: uuid)
+
+# Any query over events, within a period; whole visits are marked.
+query = from(e in PhoenixKitWebAnalytics.Schemas.Event, where: e.path == "/feed")
+Bots.mark(query, "feed_scraper", from: ~U[2026-12-20 00:00:00Z], to: ~U[2026-12-21 00:00:00Z])
+
+# Take it back: only what was marked by hand with that reason.
+Bots.unmark({:visitors, ids}, "scraper")
+
+# Run the no-JavaScript judgement over a past period (the hourly one looks
+# at the last hours only).
+Bots.judge_no_js(~U[2026-12-01 00:00:00Z], ~U[2026-12-20 00:00:00Z], dry_run: true)
+```
+
+A reason is lowercase letters, digits, `_` and `-`, at most 20 characters,
+and none of the built-in rules' names. Later hits of a marked visit inherit
+the mark. A day whose raw events retention has already started to delete
+keeps its rollup (`skipped`: its events are marked, its totals are not
+rebuilt); today needs no rebuild. Everything runs under the retention
+pass's lock and waits for a running pass.
+
+The Bots page and the daily bot rollup list such reasons — and a host's own
+`bot:` reasons on a tracked hit — by name, up to 20 per site and day (the
+most visited); the rest, and any that isn't a valid reason, count as
+"other".
+
 A **speculative prefetch** — a page Chrome or Edge fetches or prerenders
 before anyone clicks it (`Sec-Purpose: prefetch…`, or the legacy
 `Purpose: prefetch`) — is stored flagged `"prefetch"` whatever **Record bot

@@ -365,7 +365,9 @@ defmodule PhoenixKitWebAnalytics.Reports do
   rules judged it:
 
     * `rules` — per rule (`"user_agent"`, `"no_js"`, `"webdriver"`,
-      `"rate"`, `"prefetch"`, `"other"` for a host's own `bot:` reason), the visits, page views and hits it judged
+      `"rate"`, `"prefetch"`, a host's own reason by its name — see
+      `Dimensions.bots/1` — or `"other"` for one that isn't short and
+      plain), the visits, page views and hits it judged
       automated, most visits first — a visit two rules judged is under
       both, so the rules can add up to more than `visits`;
     * `bots` — per bot name a declared bot gave (`"Googlebot"`), the same

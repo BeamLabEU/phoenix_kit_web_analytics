@@ -10,8 +10,10 @@ defmodule PhoenixKitWebAnalytics.Schemas.DailyBot do
 
     * `reason` — which rule judged the traffic automated: the
       `metadata["bot"]` an event carries (`"no_js"`, `"webdriver"`,
-      `"rate"`, `"prefetch"`), `"other"` for a reason a host passed as
-      `bot:` itself, or `"user_agent"` for a bot that says so in its
+      `"rate"`, `"prefetch"`, or a reason the host chose — a `bot:` on a
+      hit, `PhoenixKitWebAnalytics.Bots.mark/3` — lowercased, when it passes
+      `PhoenixKitWebAnalytics.Bots.reason/1`), `"other"` for a host's
+      reason that doesn't, or `"user_agent"` for a bot that says so in its
       User-Agent.
     * `bot_name` — the short name a declared bot gives
       (`PhoenixKitWebAnalytics.UserAgent.bot_name/1`), `""` when there is
