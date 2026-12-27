@@ -123,6 +123,17 @@ Application.put_env(:phoenix_kit_web_analytics, :test_repo_available, repo_avail
 
 exclude = if repo_available, do: [], else: [:integration]
 
+# The console's site side (the reader of `console_items/0`) is the
+# phoenix_kit_console package, which is no dependency of this module. Its tests
+# run against a local checkout, which mix.exs adds as a test-only dep:
+#
+#     PHOENIX_KIT_CONSOLE_PATH=../phoenix_kit_console mix deps.get
+#     PHOENIX_KIT_CONSOLE_PATH=../phoenix_kit_console mix test
+exclude =
+  if Code.ensure_loaded?(PhoenixKitConsole.Agent.Items),
+    do: exclude,
+    else: exclude ++ [:needs_phoenix_kit_console]
+
 # Force PhoenixKit's URL prefix cache to an empty string so `Paths.dashboard()`
 # and friends produce paths the test router can match. The primary locale is
 # prefixless, so the router scope is `/admin/web-analytics`.

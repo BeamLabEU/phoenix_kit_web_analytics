@@ -6,7 +6,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
 
     * **On the site** (`answer/1`): the console's question (`period`, `from`, `to`, `bots`,
       `flagged`) read like the Overview page's URL, answered with the same numbers the
-      Overview shows, as plain JSON. Only after the site admin switched "Reports" on in
+      Overview shows, as plain JSON. Only after the site admin switched "Web Analytics reports" on in
       Settings → Console (`PhoenixKitWebAnalytics.ConsoleItems`); the console never reads
       the database, and nothing names a person.
     * **On the console** (`decode/1`, `report/1`): the answer back into the Overview's
@@ -115,7 +115,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleReport do
             [gettext("Page views"), o["pageviews"]],
             [gettext("Visits"), o["sessions"]],
             [gettext("Bounce rate"), rounded(o["bounce_rate"]), "%"],
-            [gettext("Average visit"), rounded(o["avg_session_seconds"]), "s"]
+            [gettext("Avg. visit"), rounded(o["avg_session_seconds"]), "s"]
           ]
         }
       },
