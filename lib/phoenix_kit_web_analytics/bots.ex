@@ -226,7 +226,11 @@ defmodule PhoenixKitWebAnalytics.Bots do
   retention pass's lock. A day whose raw events are no longer whole (past
   the retention horizon, or pruned under a shorter one) keeps its rollup:
   its events are marked, its totals are not rebuilt, and it is listed under
-  `skipped`. Today needs nothing: its reports read raw events.
+  `skipped`. Today needs nothing: its reports read raw events. A day whose
+  rebuild failed is listed under `failed`; running the same call again
+  rebuilds every day of the target, so it repairs them. A query target is
+  run once, as written (its order and limit included), and the visits of
+  the rows it returns are marked.
 
   Options:
 
@@ -241,16 +245,16 @@ defmodule PhoenixKitWebAnalytics.Bots do
 
   Returns `{:ok, %{events: n, days: dates, rebuilt: dates, skipped: dates,
   failed: dates}}`, or `{:error, :invalid_reason}`,
+  `{:error, :invalid_period}` (a bound that is no `DateTime` or `Date`),
   `{:error, :invalid_target}`, or `{:error, :busy}` when a retention pass
   held the lock all the while (nothing was changed).
   """
   @spec mark(target(), String.t(), keyword()) ::
-          {:ok, outcome()} | {:error, :invalid_reason | :invalid_target | :busy}
+          {:ok, outcome()} | {:error, :invalid_reason | :invalid_period | :invalid_target | :busy}
   def mark(target, reason, opts \\ []) do
     with {:ok, reason} <- mark_reason(reason),
-         {:ok, query} <- target_query(target) do
-      query = query |> bounded(opts) |> whole_visits(target, opts)
-
+         :ok <- valid_period(opts),
+         {:ok, query} <- target_query(target, opts) do
       run(
         opts,
         fn -> count_only(not_marked(query, reason)) end,
@@ -272,11 +276,14 @@ defmodule PhoenixKitWebAnalytics.Bots do
 
   defp mark_locked(query, reason, opts) do
     pending = not_marked(query, reason)
-    days = touched_days(pending)
+    # Every day of the target, not only those with events left to mark: a
+    # run whose rebuild failed part way is repaired by running it again.
+    days = touched_days(query)
     {rebuildable, skipped} = Retention.rebuildable_days(days)
+    visitors = visitor_ids(pending)
 
-    events = write_by_day(pending, days, mark_update(reason))
-    Profiles.add_reason(select(query, [e], e.visitor_id), reason)
+    events = write_by_day(pending, touched_days(pending), mark_update(reason))
+    Profiles.add_reason(visitors, reason)
     rebuilt = Retention.rebuild_days(rebuildable)
 
     log("bots.marked", opts, %{
@@ -297,14 +304,13 @@ defmodule PhoenixKitWebAnalytics.Bots do
   Takes the same options and returns the same shape as `mark/3`.
   """
   @spec unmark(target(), String.t(), keyword()) ::
-          {:ok, outcome()} | {:error, :invalid_reason | :invalid_target | :busy}
+          {:ok, outcome()} | {:error, :invalid_reason | :invalid_period | :invalid_target | :busy}
   def unmark(target, reason, opts \\ []) do
     with {:ok, reason} <- mark_reason(reason),
-         {:ok, query} <- target_query(target) do
+         :ok <- valid_period(opts),
+         {:ok, query} <- target_query(target, opts) do
       query =
         query
-        |> bounded(opts)
-        |> whole_visits(target, opts)
         |> where([e], fragment("?->>'bot' = ?::text", e.metadata, ^reason))
         |> where([e], fragment("?->>'bot_manual' = 'true'", e.metadata))
 
@@ -315,10 +321,11 @@ defmodule PhoenixKitWebAnalytics.Bots do
   defp unmark_locked(query, reason, opts) do
     days = touched_days(query)
     {rebuildable, skipped} = Retention.rebuildable_days(days)
-    visitors = query |> select([e], e.visitor_id) |> distinct(true) |> repo().all()
+    visitors = visitor_ids(query)
 
     events = write_by_day(query, days, unmark_update())
-    Profiles.remove_reason(visitors, reason)
+    # A visitor with another visit still marked for it keeps the reason.
+    Profiles.remove_reason(visitors -- visitor_ids(still_marked(visitors, reason)), reason)
     rebuilt = Retention.rebuild_days(rebuildable)
 
     log("bots.unmarked", opts, %{
@@ -362,8 +369,10 @@ defmodule PhoenixKitWebAnalytics.Bots do
     # Asked before anything changes: afterwards the raw totals of a day this
     # run flagged visits on are below its rollup's by design. A visit that
     # started in the window can run into the next day.
-    candidates = Date.range(DateTime.to_date(from), Date.add(DateTime.to_date(to), 1))
-    {rebuildable, _} = Retention.rebuildable_days(Enum.to_list(candidates))
+    candidates =
+      Date.range(DateTime.to_date(from), Date.add(DateTime.to_date(to), 1)) |> Enum.to_list()
+
+    {rebuildable, kept} = Retention.rebuildable_days(candidates)
 
     with {:ok, visits} <- BotSignals.judge_period(from, to) do
       # Every day with a no_js verdict in reach: one this run flagged can't
@@ -380,46 +389,73 @@ defmodule PhoenixKitWebAnalytics.Bots do
         "note" => note(opts)
       })
 
-      {:ok, Map.merge(%{visits: visits, days: days, skipped: days -- rebuildable}, rebuilt)}
+      # Kept: a day whose raw events aren't whole, or one past the days
+      # asked about (a visit that ran on), which wasn't checked in time.
+      skipped = Enum.filter(days, &(&1 in kept or &1 not in candidates))
+      {:ok, Map.merge(%{visits: visits, days: days, skipped: skipped}, rebuilt)}
     end
   end
 
+  # Neither a rule's name nor a bot-score reason (on the profile it would
+  # move the score by that reason's weight).
   defp mark_reason(reason) do
-    case reason(reason) do
-      nil -> {:error, :invalid_reason}
-      rule when rule in @rule_reasons -> {:error, :invalid_reason}
-      cleaned -> {:ok, cleaned}
-    end
+    cleaned = reason(reason)
+
+    if is_nil(cleaned) or cleaned in @rule_reasons or BotScore.weight(cleaned) > 0,
+      do: {:error, :invalid_reason},
+      else: {:ok, cleaned}
   end
 
-  defp target_query(ids) when is_list(ids), do: target_query({:visitors, ids})
+  defp target_query(ids, opts) when is_list(ids), do: target_query({:visitors, ids}, opts)
 
-  defp target_query({:visitors, ids}) when is_list(ids) do
+  defp target_query({:visitors, ids}, opts) when is_list(ids) do
     if Enum.all?(ids, &is_binary/1),
-      do: {:ok, from(e in Event, where: e.visitor_id in ^ids)},
+      do: {:ok, bounded(from(e in Event, where: e.visitor_id in ^ids), opts)},
       else: {:error, :invalid_target}
   end
 
-  defp target_query({:sessions, ids}) when is_list(ids) do
+  defp target_query({:sessions, ids}, opts) when is_list(ids) do
     case cast_uuids(ids) do
-      {:ok, uuids} -> {:ok, from(e in Event, where: e.session_id in ^uuids)}
+      {:ok, uuids} -> {:ok, bounded(from(e in Event, where: e.session_id in ^uuids), opts)}
       :error -> {:error, :invalid_target}
     end
   end
 
-  # Any query over the events: whatever it joins, selects or orders by, the
-  # rows it names are picked by their primary key.
-  defp target_query(queryable) when is_atom(queryable) or is_struct(queryable, Ecto.Query) do
-    picked = queryable |> Ecto.Queryable.to_query() |> exclude(:select) |> exclude(:order_by)
+  # Any query over the events, run once as the caller wrote it (its order
+  # and limit included): the visits of the rows it names. Read once, so
+  # marking part of a visit can't change what the query names half way.
+  defp target_query(queryable, opts)
+       when is_atom(queryable) or is_struct(queryable, Ecto.Query) do
+    picked = queryable |> Ecto.Queryable.to_query() |> exclude(:select)
 
-    if elem(picked.from.source, 1) == Event,
-      do: {:ok, from(e in Event, where: e.uuid in subquery(select(picked, [q], q.uuid)))},
-      else: {:error, :invalid_target}
+    if elem(picked.from.source, 1) == Event do
+      sessions =
+        picked
+        |> bounded(opts)
+        |> select([q], q.session_id)
+        |> repo().all()
+        |> Enum.uniq()
+
+      {:ok, bounded(from(e in Event, where: e.session_id in ^sessions), opts)}
+    else
+      {:error, :invalid_target}
+    end
   rescue
     _ -> {:error, :invalid_target}
   end
 
-  defp target_query(_target), do: {:error, :invalid_target}
+  defp target_query(_target, _opts), do: {:error, :invalid_target}
+
+  defp visitor_ids(query),
+    do: query |> exclude(:select) |> select([e], e.visitor_id) |> distinct(true) |> repo().all()
+
+  defp still_marked(visitors, reason) do
+    from(e in Event,
+      where: e.visitor_id in ^visitors,
+      where: fragment("?->>'bot' = ?::text", e.metadata, ^reason),
+      where: fragment("?->>'bot_manual' = 'true'", e.metadata)
+    )
+  end
 
   defp cast_uuids(ids) do
     Enum.reduce_while(ids, {:ok, []}, fn id, {:ok, acc} ->
@@ -428,17 +464,6 @@ defmodule PhoenixKitWebAnalytics.Bots do
         :error -> {:halt, :error}
       end
     end)
-  end
-
-  # A query picks events; a verdict is on visits, so the rest of each visit
-  # it touched goes with them (within the same time bounds). Visitor and
-  # visit lists name whole visits already. An API request is its own
-  # "visit" (Collector.insert_api/5), so it widens to nothing.
-  defp whole_visits(query, target, _opts) when is_list(target) or is_tuple(target), do: query
-
-  defp whole_visits(query, _target, opts) do
-    sessions = select(query, [e], e.session_id)
-    bounded(from(e in Event, where: e.session_id in subquery(sessions)), opts)
   end
 
   defp bounded(query, opts) do
@@ -450,6 +475,13 @@ defmodule PhoenixKitWebAnalytics.Bots do
   defp bound(query, _side, nil), do: query
   defp bound(query, :from, at), do: where(query, [e], e.inserted_at >= ^at)
   defp bound(query, :to, at), do: where(query, [e], e.inserted_at < ^at)
+
+  # A bound that isn't a time would otherwise be no bound at all.
+  defp valid_period(opts) do
+    if Enum.all?([:from, :to], &(is_nil(opts[&1]) or not is_nil(start_of(opts[&1])))),
+      do: :ok,
+      else: {:error, :invalid_period}
+  end
 
   defp start_of(%DateTime{} = at), do: at
   defp start_of(%Date{} = date), do: DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
@@ -487,7 +519,7 @@ defmodule PhoenixKitWebAnalytics.Bots do
   # A declared bot (its User-Agent says so) stays a bot.
   defp unmark_update do
     [
-      is_bot: dynamic([e], e.device_type == "bot"),
+      is_bot: dynamic([e], fragment("? IS NOT DISTINCT FROM 'bot'", e.device_type)),
       metadata: dynamic([e], fragment("? - 'bot' - 'bot_manual'", e.metadata))
     ]
   end
@@ -510,14 +542,17 @@ defmodule PhoenixKitWebAnalytics.Bots do
     end)
   end
 
+  # The days of the visits that started in the window with a no_js verdict
+  # — however long they ran past its end.
   defp no_js_days(from, to) do
-    # A visit that started in the window can run past its end.
-    to = DateTime.add(to, 86_400, :second)
+    starts =
+      from(s in Event,
+        where: s.session_start and s.inserted_at >= ^from and s.inserted_at < ^to,
+        where: s.is_bot and fragment("?->>'bot' = 'no_js'", s.metadata),
+        select: s.session_id
+      )
 
-    from(e in Event,
-      where: e.inserted_at >= ^from and e.inserted_at < ^to,
-      where: e.is_bot and fragment("?->>'bot' = 'no_js'", e.metadata)
-    )
+    from(e in Event, where: e.session_id in subquery(starts))
     |> touched_days()
   end
 

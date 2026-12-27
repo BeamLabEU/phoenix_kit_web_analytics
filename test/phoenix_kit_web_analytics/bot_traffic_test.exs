@@ -92,7 +92,12 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
                    user_agent: @googlebot,
                    event_type: "event",
                    event_name: "x",
-                   metadata: %{"bot\0" => "pwn", "bot_manual\0" => true, "plan" => "pro"}
+                   metadata: %{
+                     "bot\0" => "pwn",
+                     "bot_manual\0" => true,
+                     ~c"bot" => "pwn",
+                     "plan" => "pro"
+                   }
                  })
                )
 
@@ -141,7 +146,10 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
             {"scraper", 2},
             {"a scraper!", 3},
             {String.duplicate("x", 33), 4},
-            {"user_agent", 5}
+            {"user_agent", 5},
+            # A rule's name from a host is no rule's verdict.
+            {" NO_JS ", 6},
+            {" Scraper ", 7}
           ] do
         insert_event(%{
           is_bot: true,
@@ -157,7 +165,7 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
 
       assert :ok = Retention.rollup_day(date)
 
-      assert [{"*", 6}, {"other", 3}, {"scraper", 2}, {"user_agent", 1}] ==
+      assert [{"*", 8}, {"other", 4}, {"scraper", 3}, {"user_agent", 1}] ==
                Repo.all(
                  from b in DailyBot,
                    where: b.date == ^date,

@@ -345,6 +345,12 @@ defmodule PhoenixKitWebAnalytics.Collector do
   defp server_key?({key, _value}) when is_binary(key),
     do: String.replace(key, <<0>>, "") in @server_keys
 
+  defp server_key?({key, value}) when is_list(key) do
+    server_key?({List.to_string(key), value})
+  rescue
+    _ -> false
+  end
+
   defp server_key?(_pair), do: false
 
   defp put_bot_name(hit, %{bot?: true}) do

@@ -535,7 +535,11 @@ A reason is lowercase letters, digits, `_` and `-`, at most 20 characters,
 and none of the built-in rules' names. Later hits of a marked visit inherit
 the mark. A day whose raw events retention has already started to delete
 keeps its rollup (`skipped`: its events are marked, its totals are not
-rebuilt); today needs no rebuild. Everything runs under the retention
+rebuilt); today, and a day the hourly pass hasn't rolled up yet, need no
+rebuild. A day whose rebuild failed is listed under `failed`: running the
+same call again rebuilds every day of the target. A query target runs once,
+as written (order and limit included), and `:from`/`:to` bound what is
+marked, the rest of the visits too. Everything runs under the retention
 pass's lock and waits for a running pass.
 
 The Bots page and the daily bot rollup list such reasons — and a host's own

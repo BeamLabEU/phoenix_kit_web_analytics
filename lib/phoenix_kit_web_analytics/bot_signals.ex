@@ -303,6 +303,8 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   # The reason goes in metadata, so a flagged visit says why it was.
   # Rows already flagged for this reason are left alone, so a repeated
   # report rewrites nothing.
+  # A rule's verdict replaces a hand mark (Bots.mark/3): its `bot_manual`
+  # goes with the reason it named.
   defp flag(query, reason) do
     query
     |> where(
@@ -314,7 +316,7 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
         is_bot: true,
         metadata:
           fragment(
-            "COALESCE(?, '{}'::jsonb) || jsonb_build_object('bot', ?::text)",
+            "(COALESCE(?, '{}'::jsonb) - 'bot_manual') || jsonb_build_object('bot', ?::text)",
             e.metadata,
             ^reason
           )
