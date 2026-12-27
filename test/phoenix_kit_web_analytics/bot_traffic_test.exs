@@ -16,6 +16,7 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
   alias PhoenixKitWebAnalytics.Schemas.DailyBot
   alias PhoenixKitWebAnalytics.Schemas.Event
   alias PhoenixKitWebAnalytics.Test.Repo
+  alias PhoenixKitWebAnalytics.Web.Components
 
   @base "/admin/web-analytics"
   @googlebot "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
@@ -82,7 +83,23 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
       assert Enum.map(automated.bots, & &1.bot_name) == ["Googlebot"]
     end
 
-    test "a host's own bot: reason on a browser's hit is not counted as a declared bot" do
+    test "a prop whose name only becomes \"bot\" once its NUL bytes go can't replace a verdict" do
+      enable_tracking(%{"web_analytics_track_bots" => "true"})
+
+      assert {:ok, event} =
+               Collector.track(
+                 hit(%{
+                   user_agent: @googlebot,
+                   event_type: "event",
+                   event_name: "x",
+                   metadata: %{"bot\0" => "pwn", "bot_manual\0" => true, "plan" => "pro"}
+                 })
+               )
+
+      assert event.metadata == %{"bot_name" => "Googlebot", "plan" => "pro"}
+    end
+
+    test "a host's own bot: reason on a browser's hit is counted under its own name" do
       enable_tracking()
 
       assert {:ok, event} = Collector.track(hit(%{bot: "crm_import"}))
@@ -90,7 +107,7 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
       assert event.metadata["bot"] == "crm_import"
 
       automated = Reports.automated(Reports.filter(period: "today"))
-      assert Enum.map(automated.rules, & &1.reason) == ["other"]
+      assert Enum.map(automated.rules, & &1.reason) == ["crm_import"]
       assert automated.bots == []
     end
   end
@@ -113,6 +130,78 @@ defmodule PhoenixKitWebAnalytics.BotTrafficTest do
                    order_by: b.reason,
                    select: {b.reason, b.bot_name, b.visits}
                )
+    end
+
+    test "a host's own reason gets a row of its own when it is short and plain" do
+      date = Date.add(Date.utc_today(), -2)
+      at = day_at(2)
+
+      for {reason, n} <- [
+            {"Scraper", 1},
+            {"scraper", 2},
+            {"a scraper!", 3},
+            {String.duplicate("x", 33), 4},
+            {"user_agent", 5}
+          ] do
+        insert_event(%{
+          is_bot: true,
+          visitor_id: "v#{n}",
+          session_id: UUIDv7.generate(),
+          metadata: %{"bot" => reason},
+          inserted_at: at
+        })
+      end
+
+      # A declared bot keeps today's rule whatever its metadata says.
+      bot_event(%{metadata: %{"bot" => "scraper"}, inserted_at: at})
+
+      assert :ok = Retention.rollup_day(date)
+
+      assert [{"*", 6}, {"other", 3}, {"scraper", 2}, {"user_agent", 1}] ==
+               Repo.all(
+                 from b in DailyBot,
+                   where: b.date == ^date,
+                   order_by: b.reason,
+                   select: {b.reason, b.visits}
+               )
+
+      assert Components.bot_rule_label("scraper") ==
+               "Marked “scraper” by the site"
+    end
+
+    test "past 20 of a host's own reasons a day, the rest count as other" do
+      date = Date.add(Date.utc_today(), -2)
+
+      for n <- 1..23 do
+        # Reason r01 has the most visits, r23 the fewest.
+        for v <- 1..(30 - n) do
+          insert_event(%{
+            is_bot: true,
+            visitor_id: "v#{n}-#{v}",
+            metadata: %{"bot" => "r" <> String.pad_leading("#{n}", 2, "0")},
+            inserted_at: day_at(2)
+          })
+        end
+      end
+
+      insert_event(%{is_bot: true, metadata: %{"bot" => "not ok!"}, inserted_at: day_at(2)})
+
+      assert :ok = Retention.rollup_day(date)
+
+      rows =
+        Repo.all(
+          from b in DailyBot,
+            where: b.date == ^date and b.reason != "*",
+            select: {b.reason, b.visits}
+        )
+        |> Map.new()
+
+      assert map_size(rows) == 21
+      assert rows["r01"] == 29
+      assert rows["r20"] == 10
+      refute Map.has_key?(rows, "r21")
+      # r21–r23 (9 + 8 + 7 visits) and the one that never passed.
+      assert rows["other"] == 9 + 8 + 7 + 1
     end
 
     test "one row per day, site, rule and bot name" do

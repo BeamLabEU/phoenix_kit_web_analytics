@@ -364,11 +364,11 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
 
   # Keyset paging over visit starts, oldest first; each batch flagged in one
   # statement.
-  defp judge_batches(from, to, after_key, batch, flagged) do
+  defp judge_batches(from, to, after_key, batch, flagged, write? \\ true) do
     rows = no_js_starts(from, to, after_key, batch)
     ids = Enum.map(rows, &elem(&1, 1))
 
-    if ids != [] do
+    if write? and ids != [] do
       flag(from(e in Event, where: e.session_id in ^ids), "no_js")
 
       Profiles.add_reason(
@@ -381,7 +381,44 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
 
     if length(rows) < batch,
       do: flagged,
-      else: judge_batches(from, to, List.last(rows), batch, flagged)
+      else: judge_batches(from, to, List.last(rows), batch, flagged, write?)
+  end
+
+  @doc """
+  Judges the visits that started between `from` and `to` the way
+  `judge_no_js/2` judges the last hours — for an operator who asks
+  (`PhoenixKitWebAnalytics.Bots.judge_no_js/3`), never on its own. `to` is
+  held back to #{@judge_after_minutes} minutes ago, the time a visit is given
+  to connect.
+
+  Unlike the hourly pass it judges visits from before this node started:
+  that guard is there because a restarted node can't know whether the hook
+  was skipping live visits back then, and an operator judging a past period
+  takes that on. Refuses (`{:error, :live_visits_skipped}`) while the hook is
+  skipping live visits now, and (`{:error, :detection_off}`) while
+  `web_analytics_detect_bots` is off. `dry_run: true` counts the visits
+  without flagging them. Returns `{:ok, visits}`.
+  """
+  @spec judge_period(DateTime.t(), DateTime.t(), keyword()) ::
+          {:ok, non_neg_integer()} | {:error, :detection_off | :live_visits_skipped}
+  def judge_period(%DateTime{} = from, %DateTime{} = to, opts \\ []) do
+    latest = DateTime.add(DateTime.utc_now(), -@judge_after_minutes * 60, :second)
+    to = if DateTime.compare(to, latest) == :gt, do: latest, else: to
+
+    cond do
+      not detect?() ->
+        {:error, :detection_off}
+
+      skipping_live_visits?() ->
+        {:error, :live_visits_skipped}
+
+      DateTime.compare(from, to) != :lt ->
+        {:ok, 0}
+
+      true ->
+        batch = Keyword.get(opts, :batch, @batch)
+        {:ok, judge_batches(from, to, nil, batch, 0, not Keyword.get(opts, :dry_run, false))}
+    end
   end
 
   defp no_js_starts(from, to, after_key, batch) do

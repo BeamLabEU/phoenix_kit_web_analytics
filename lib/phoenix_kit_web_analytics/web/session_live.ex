@@ -129,7 +129,14 @@ defmodule PhoenixKitWebAnalytics.Web.SessionLive do
   defp bot_reason("prefetch"),
     do: gettext("Yes — a browser's speculative prefetch, not a visitor")
 
-  defp bot_reason(_reason), do: gettext("Yes — its browser says so")
+  # A reason the site chose itself (Bots.mark/3, a `bot:` on a hit), when it
+  # is one the rollup would count under its own name.
+  defp bot_reason(reason) do
+    case PhoenixKitWebAnalytics.Bots.reason(reason) do
+      nil -> gettext("Yes — its browser says so")
+      name -> gettext("Yes — marked “%{reason}” by the site", reason: name)
+    end
+  end
 
   @impl true
   def render(assigns) do

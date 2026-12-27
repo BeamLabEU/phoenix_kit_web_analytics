@@ -122,6 +122,9 @@ defmodule PhoenixKitWebAnalytics.Collector do
   alias PhoenixKitWebAnalytics.UserAgent
   alias PhoenixKitWebAnalytics.Visitor
 
+  # Metadata only the server writes: which rule judged a hit, which bot it
+  # is, and whether the verdict was made by hand.
+  @server_keys ["bot", "bot_name", "bot_manual"]
   @task_supervisor PhoenixKitWebAnalytics.TaskSupervisor
   # Near a default Ecto pool (10) rather than far above it: each write holds a
   # connection for its transaction, and the host's own requests share the pool.
@@ -319,21 +322,29 @@ defmodule PhoenixKitWebAnalytics.Collector do
   # never the header — so the Bots page and the rollup can say who crawled.
   #
   # Only the server says which rule judged a hit and which bot it is: a
-  # custom event's props (or a host's metadata) can't put a `"bot"` reason or
+  # custom event's props (or a host's metadata) can't put a `"bot"` reason,
+  # a hand-made mark (`"bot_manual"`, see `Bots.mark/3`) or
   # a `"bot_name"` on a row — `flag_attrs/2` sets the reason later, from the
   # verdict.
   defp name_bot(hit, ua) do
     case hit[:metadata] do
       metadata when is_map(metadata) ->
-        put_bot_name(
-          %{hit | metadata: Map.drop(metadata, ["bot", "bot_name", :bot, :bot_name])},
-          ua
-        )
+        put_bot_name(%{hit | metadata: Map.reject(metadata, &server_key?/1)}, ua)
 
       _ ->
         put_bot_name(hit, ua)
     end
   end
+
+  # By the name the row will carry: the event's changeset strips NUL bytes
+  # from keys, so a prop named "bot\0" would land as "bot" — over the
+  # verdict.
+  defp server_key?({key, _value}) when is_atom(key), do: server_key?({Atom.to_string(key), nil})
+
+  defp server_key?({key, _value}) when is_binary(key),
+    do: String.replace(key, <<0>>, "") in @server_keys
+
+  defp server_key?(_pair), do: false
 
   defp put_bot_name(hit, %{bot?: true}) do
     case UserAgent.bot_name(hit[:user_agent]) do
@@ -518,8 +529,15 @@ defmodule PhoenixKitWebAnalytics.Collector do
         |> Map.put(:traffic_flags, flags ||| stitch.flags)
 
       case hit[:bot] do
-        reason when is_binary(reason) -> store(flag_attrs(attrs, reason), stitch)
-        _ -> judge_and_store(attrs, stitch, speed, config)
+        reason when is_binary(reason) ->
+          store(flag_attrs(attrs, reason), stitch)
+
+        # Marked by hand (Bots.mark/3): the rest of the visit is the same bot's.
+        _ when stitch.manual == true and is_binary(stitch.bot) ->
+          store(manual_attrs(attrs, stitch.bot), stitch)
+
+        _ ->
+          judge_and_store(attrs, stitch, speed, config)
       end
     end)
   end
@@ -640,6 +658,12 @@ defmodule PhoenixKitWebAnalytics.Collector do
     end)
   end
 
+  defp manual_attrs(attrs, reason) do
+    attrs
+    |> flag_attrs(reason)
+    |> Map.update!(:metadata, &Map.put(&1, "bot_manual", true))
+  end
+
   defp flag_attrs(attrs, reason) do
     attrs
     |> Map.put(:is_bot, true)
@@ -730,6 +754,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
           session_id: e.session_id,
           language: e.language,
           bot: fragment("?->>'bot'", e.metadata),
+          manual: fragment("(?->>'bot_manual') IS NOT DISTINCT FROM 'true'", e.metadata),
           flags: e.traffic_flags
         }
       )
@@ -748,7 +773,14 @@ defmodule PhoenixKitWebAnalytics.Collector do
   end
 
   defp new_session,
-    do: %{session_id: UUIDv7.generate(), language: nil, bot: nil, flags: 0, new?: true}
+    do: %{
+      session_id: UUIDv7.generate(),
+      language: nil,
+      bot: nil,
+      manual: false,
+      flags: 0,
+      new?: true
+    }
 
   defp until_anchor(query, _anchor, false), do: query
 
