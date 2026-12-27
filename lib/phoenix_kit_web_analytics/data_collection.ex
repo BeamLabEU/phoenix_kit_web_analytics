@@ -38,7 +38,10 @@ defmodule PhoenixKitWebAnalytics.DataCollection do
   @spec entries() :: [map()]
   def entries do
     config = Config.collection_config()
-    events = retention(Config.retention_days())
+    # Ages only while automatic deletion is on; otherwise nothing is
+    # deleted on its own, and the notice says so.
+    prune? = Config.auto_prune?()
+    events = retention(prune?, Config.retention_days())
 
     [
       %{
@@ -103,7 +106,7 @@ defmodule PhoenixKitWebAnalytics.DataCollection do
           gettext("Pointer movement, clicks and scrolling on a page"),
           gettext("The size of your browser window")
         ],
-        retention: retention(Config.recording_retention_days()),
+        retention: retention(prune?, Config.recording_retention_days()),
         storage: []
       }
     ]
@@ -134,6 +137,8 @@ defmodule PhoenixKitWebAnalytics.DataCollection do
     [
       gettext("The pages you view and when"),
       gettext("The site or campaign that brought you here"),
+      # Stored on every counted hit of a visit that arrives with one.
+      gettext("The ad platform's click identifier, when you arrive from an ad"),
       gettext("Your country, and the region and city where they can be told"),
       gettext("Your browser, operating system, device type and language"),
       visitor_id_text(config.visitor_rotation),
@@ -178,8 +183,8 @@ defmodule PhoenixKitWebAnalytics.DataCollection do
     |> Enum.filter(&is_binary/1)
   end
 
-  defp retention(days) when is_integer(days) and days > 0,
+  defp retention(true, days) when is_integer(days) and days > 0,
     do: ngettext("%{count} day", "%{count} days", days, count: days)
 
-  defp retention(_days), do: gettext("Until we delete it")
+  defp retention(_prune?, _days), do: gettext("Until we delete it")
 end

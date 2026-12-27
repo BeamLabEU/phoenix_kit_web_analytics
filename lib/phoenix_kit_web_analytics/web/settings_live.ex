@@ -41,6 +41,9 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
      socket
      |> assign(:page_title, gettext("Settings"))
      |> assign(:retention_running?, false)
+     # The admin's own address (connect_info is read in mount only): a
+     # Blocked networks list that covers it is refused at save.
+     |> assign(:actor_ip, PhoenixKitWebAnalytics.Tracking.socket_ip(socket))
      |> assign(:forget_running?, false)
      |> assign(:consent_draft, nil)
      |> assign(:consent_rev, 0)
@@ -49,7 +52,11 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
 
   @impl true
   def handle_event("save", params, socket) do
-    case Admin.save_settings(params, Actor.opts(socket)) do
+    opts =
+      Actor.opts(socket) ++
+        [actor_ip: socket.assigns.actor_ip, loaded: socket.assigns.loaded_settings]
+
+    case Admin.save_settings(params, opts) do
       {:ok, _changed} ->
         {:noreply, socket |> put_flash(:info, gettext("Settings saved.")) |> load()}
 
@@ -197,21 +204,38 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     {:noreply, socket}
   end
 
+  # How far the daily rollup has got, and whether it lags: the passes re-roll the last two
+  # days anyway, so anything older than that still waiting means a pass keeps failing.
+  # While tracking is off no pass runs at all, so the lag is stated nowhere then.
+  defp rollup_status do
+    yesterday = Date.add(Date.utc_today(), -1)
+
+    case PhoenixKitWebAnalytics.Retention.rolled_through() do
+      {:ok, nil} -> %{through: nil, lag: nil}
+      {:ok, date} -> %{through: date, lag: max(Date.diff(yesterday, date), 0)}
+      :error -> %{through: :error, lag: nil}
+    end
+  end
+
   defp load(socket) do
     keys = Config.setting_keys()
 
     socket
+    |> assign(:loaded_settings, Admin.settings_snapshot())
     |> assign(:enabled?, PhoenixKitWebAnalytics.enabled?())
     |> assign(:config, Config.collection_config())
     |> assign(:consent_draft, nil)
     |> assign(:consent_source, Consent.source())
     |> assign(:alerts, Alerts.config())
     |> assign(:exclude_paths, Config.exclude_paths_raw())
-    |> assign(:ignore_events, raw(keys.ignore_events, Config.default_ignore_events()))
-    |> assign(:event_params, raw(keys.event_params, Config.default_event_params()))
+    |> assign(
+      :ignore_events,
+      none_field(raw(keys.ignore_events, Config.default_ignore_events()))
+    )
+    |> assign(:event_params, none_field(raw(keys.event_params, Config.default_event_params())))
     |> assign(
       :internal_roles,
-      roles_field(raw(keys.internal_roles, Config.default_internal_roles()))
+      none_field(raw(keys.internal_roles, Config.default_internal_roles()))
     )
     |> assign(:internal_networks, InternalTraffic.network_counts())
     |> assign(:internal_networks_raw, Config.internal_networks_raw())
@@ -219,6 +243,8 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     |> assign(:track_api_paths, Config.track_api_paths_raw())
     |> assign(:rate_limit_rules, map_size(RateLimit.rules()))
     |> assign(:retention_days, Config.retention_days())
+    |> assign(:auto_prune?, Config.auto_prune?())
+    |> assign(:rollup, rollup_status())
     |> assign(:recording_retention_days, Config.recording_retention_days())
     |> assign(:storage, Reports.storage_stats())
     |> assign(:profiles, Profiles.count())
@@ -234,9 +260,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     BotSignals.live_visits().skipped > 0 or BotSignals.skipping_live_visits?()
   end
 
-  # "-" is how "no staff roles" is stored; the field shows it empty.
-  defp roles_field("-"), do: ""
-  defp roles_field(value), do: value
+  # "-" is how an emptied list with a default (staff roles, exclusions, …) is
+  # stored; the field shows it empty.
+  defp none_field("-"), do: ""
+  defp none_field(value), do: value
 
   defp flag_excluded?(config, name),
     do: TrafficFlags.excluded?(TrafficFlags.bit(name), config.excluded_flags)
@@ -343,6 +370,37 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     ]
   end
 
+  # The ages are greyed while "Delete old data automatically" is unticked
+  # (they still save: "Roll up & prune now" uses them). CSS on the form, so
+  # ticking the box shows them at once.
+  defp age_field_class, do: "group-has-[#auto_prune:not(:checked)]:opacity-50"
+
+  # The button deletes whatever automatic deletion's setting says: say what.
+  defp prune_now_confirm(events, recordings) when events > 0 and recordings > 0 do
+    gettext(
+      "Roll up finished days, then delete raw events and inactive visitor profiles older than %{events} day(s) and recordings older than %{recordings} day(s)? This deletes even while automatic deletion is off.",
+      events: events,
+      recordings: recordings
+    )
+  end
+
+  defp prune_now_confirm(events, _recordings) when events > 0 do
+    gettext(
+      "Roll up finished days, then delete raw events and inactive visitor profiles older than %{events} day(s)? Recordings are kept (0 days). This deletes even while automatic deletion is off.",
+      events: events
+    )
+  end
+
+  defp prune_now_confirm(_events, recordings) when recordings > 0 do
+    gettext(
+      "Roll up finished days, then delete recordings older than %{recordings} day(s)? Raw events and visitor profiles are kept (0 days). This deletes even while automatic deletion is off.",
+      recordings: recordings
+    )
+  end
+
+  defp prune_now_confirm(_events, _recordings),
+    do: gettext("Roll up finished days now? Both ages are 0, so nothing is deleted.")
+
   defp field_label(:session_timeout), do: gettext("Visit timeout")
   defp field_label(:retention_days), do: gettext("Retention")
   defp field_label(:recording_sample), do: gettext("Visitors recorded")
@@ -378,6 +436,12 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
   defp field_label(:admin_network_hours), do: gettext("Staff network, hours")
   defp field_label(:rate_limit), do: gettext("Rate limits")
   defp field_label(:blocked_networks), do: gettext("Blocked networks")
+
+  defp field_label(:blocked_networks_self),
+    do:
+      gettext(
+        "Blocked networks (the list covers your own address, so it would block you from this page)"
+      )
 
   defp field_label(:blocked_networks_wide),
     do:
@@ -465,7 +529,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     case Config.client_hits_per_minute() do
       limit when is_integer(limit) ->
         gettext(
-          "Its endpoint is public: each visitor may send %{limit} clicks, scroll reports and exits a minute, each address %{address}; more are dropped. Custom events are not limited — put a rate limit in front of the endpoint if you need one.",
+          "Its endpoint is public: each visitor may send %{limit} clicks, scroll reports, exits and custom events a minute, each address %{address}; more are dropped.",
           limit: limit,
           address: limit * Config.client_hits_address_factor()
         )
@@ -497,7 +561,17 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           phx-click="toggle_tracking"
           phx-disable-with={gettext("Saving…")}
           data-confirm={
-            @enabled? && gettext("Stop recording visits? Reports keep what is already stored.")
+            @enabled? &&
+              if(@auto_prune?,
+                do:
+                  gettext(
+                    "Stop recording visits? Stored data is kept, except that automatic deletion, which is on, goes on deleting data past its age every hour."
+                  ),
+                else:
+                  gettext(
+                    "Stop recording visits? Stored data is kept. Automatic deletion is off, so nothing is deleted."
+                  )
+              )
           }
           class={["btn btn-sm", if(@enabled?, do: "btn-outline", else: "btn-primary")]}
         >
@@ -522,7 +596,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
 
       <.ip_health report={@ip_health} />
 
-      <form id="web-analytics-settings" phx-submit="save" class="space-y-6">
+      <form id="web-analytics-settings" phx-submit="save" class="group space-y-6">
         <input type="hidden" name="_form" value="settings" />
 
         <section class="space-y-4 rounded-xl border border-base-300 bg-base-100 p-4">
@@ -557,7 +631,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           >
             <:description>
               {gettext(
-                "Bots are recognised by the name their browser sends. This also catches ones posing as a normal browser: browsers under automation (needs the client script), page views faster than a person reads, and LiveView pages that never connected — a scraper fetching HTML runs no JavaScript."
+                "Bots are recognised by the name their browser sends. This also catches ones posing as a normal browser: browsers under automation (needs the client script), page views faster than a person reads, and pages that never ran JavaScript (a LiveView page that never connected, or a client-script page that never reported) — a scraper fetching HTML runs no JavaScript."
               )}
             </:description>
           </.checkbox>
@@ -565,6 +639,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <.textarea
             id="exclude_paths"
             name="exclude_paths"
+            maxlength={Admin.max_setting_length()}
             label={gettext("Excluded paths")}
             value={@exclude_paths}
             rows="4"
@@ -572,7 +647,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           />
           <p class="-mt-2 text-xs text-base-content/50">
             {gettext(
-              "One pattern per line. A trailing * matches a prefix. A pattern covers the page in every language too: /admin* leaves out /et/admin."
+              "One pattern per line. A trailing * matches a prefix: /admin* also leaves out /administer, so list /admin and /admin/* to cover just that section. A pattern covers the page in every language too: /admin leaves out /et/admin."
             )}
           </p>
 
@@ -586,6 +661,22 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               min="1"
               max="1440"
             />
+          </div>
+
+          <.checkbox
+            id="auto_prune"
+            name="auto_prune"
+            checked={@auto_prune?}
+            label={gettext("Delete old data automatically")}
+          >
+            <:description>
+              {gettext(
+                "Off by default: nothing is deleted until you tick this. When on, raw events and inactive visitor profiles older than “Keep raw events” and recordings older than “Keep recordings” are deleted every hour, also while tracking is off. Daily totals are always kept."
+              )}
+            </:description>
+          </.checkbox>
+
+          <div class={["grid gap-4 sm:grid-cols-2", age_field_class()]}>
             <.input
               type="number"
               id="retention_days"
@@ -596,8 +687,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               max="3650"
             />
           </div>
-          <p class="-mt-2 text-xs text-base-content/50">
-            {gettext("0 keeps raw events forever. Daily totals are always kept.")}
+          <p class={["-mt-2 text-xs text-base-content/50", age_field_class()]}>
+            {gettext(
+              "Used once automatic deletion is on. 0 keeps raw events and visitor profiles forever."
+            )}
           </p>
         </section>
 
@@ -918,6 +1011,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <.input
             id="internal_roles"
             name="internal_roles"
+            maxlength={Admin.max_setting_length()}
             label={gettext("Staff roles")}
             value={@internal_roles}
           />
@@ -1033,12 +1127,14 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
             <.input
               id="ignore_events"
               name="ignore_events"
+              maxlength={Admin.max_setting_length()}
               label={gettext("Events not to record")}
               value={@ignore_events}
             />
             <.input
               id="event_params"
               name="event_params"
+              maxlength={Admin.max_setting_length()}
               label={gettext("Event values to keep")}
               value={@event_params}
             />
@@ -1052,6 +1148,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <.textarea
             id="track_api_paths"
             name="track_api_paths"
+            maxlength={Admin.max_setting_length()}
             label={gettext("API requests")}
             value={@track_api_paths}
             rows="3"
@@ -1120,16 +1217,23 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               min="1"
               max="100"
             />
-            <.input
-              type="number"
-              id="recording_retention_days"
-              name="recording_retention_days"
-              label={gettext("Keep recordings, days")}
-              value={@recording_retention_days}
-              min="1"
-              max="3650"
-            />
+            <div class={age_field_class()}>
+              <.input
+                type="number"
+                id="recording_retention_days"
+                name="recording_retention_days"
+                label={gettext("Keep recordings, days")}
+                value={@recording_retention_days}
+                min="0"
+                max="3650"
+              />
+            </div>
           </div>
+          <p class={["-mt-2 text-xs text-base-content/50", age_field_class()]}>
+            {gettext(
+              "Used once automatic deletion is on (under Collection). 0 keeps recordings forever."
+            )}
+          </p>
         </section>
 
         <section class="space-y-4 rounded-xl border border-base-300 bg-base-100 p-4">
@@ -1178,6 +1282,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
             <.input
               id="alert_paths"
               name="alert_paths"
+              maxlength={Admin.max_setting_length()}
               label={gettext("Landing pages")}
               value={Enum.join(@alerts.paths, ", ")}
               placeholder="/pricing, /blog*"
@@ -1191,24 +1296,12 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               checked={@alerts.skip_users?}
               label={gettext("Skip signed-in users")}
             />
-
-            <.input
-              type="number"
-              id="alert_max_per_hour"
-              name="alert_max_per_hour"
-              label={gettext("Alerts per hour, at most")}
-              value={@alerts.max_per_hour}
-              min="0"
-              max="10000"
-            />
-            <p class="-mt-2 text-xs text-base-content/50">
-              {gettext("Beyond this, the next alert says how many were held back. 0 means no limit.")}
-            </p>
           </div>
 
           <.input
             id="alert_events"
             name="alert_events"
+            maxlength={Admin.max_setting_length()}
             label={gettext("Alert on these events")}
             value={Enum.join(@alerts.events, ", ")}
             placeholder="order.placed, contact_submit"
@@ -1216,6 +1309,21 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <p class="-mt-2 text-xs text-base-content/50">
             {gettext(
               "Custom event or interaction names, comma-separated. A trailing * matches a prefix."
+            )}
+          </p>
+
+          <.input
+            type="number"
+            id="alert_max_per_hour"
+            name="alert_max_per_hour"
+            label={gettext("Alerts per hour, at most")}
+            value={@alerts.max_per_hour}
+            min="0"
+            max="10000"
+          />
+          <p class="-mt-2 text-xs text-base-content/50">
+            {gettext(
+              "Counted apart for visitor alerts and event alerts. Beyond this, the next alert says how many were held back. 0 means no limit."
             )}
           </p>
         </section>
@@ -1289,11 +1397,43 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           </button>
         </form>
 
+        <p
+          id="rollup-status"
+          class={[
+            "mt-4 text-sm",
+            if((@enabled? or @auto_prune?) and is_integer(@rollup.lag) and @rollup.lag > 2,
+              do: "text-warning",
+              else: "text-base-content/70"
+            )
+          ]}
+        >
+          <span id="auto-prune-status">
+            {if @auto_prune?,
+              do: gettext("Automatic deletion is on."),
+              else: gettext("Automatic deletion is off: nothing is deleted on its own.")}
+          </span>
+          <%= case @rollup.through do %>
+            <% nil -> %>
+              {gettext("No day has been rolled up yet.")}
+            <% :error -> %>
+              {gettext("How far the daily rollup has got can't be read right now.")}
+            <% date -> %>
+              {gettext("Rolled up through %{date}.", date: Date.to_iso8601(date))}
+              <span :if={(@enabled? or @auto_prune?) and @rollup.lag > 2}>
+                {gettext(
+                  "That is %{days} days behind: a rollup pass keeps failing (see the log). Reports for days past the raw-event retention are missing until it catches up.",
+                  days: @rollup.lag
+                )}
+              </span>
+          <% end %>
+        </p>
+
         <div class="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             phx-click="run_retention"
             phx-disable-with={gettext("Working…")}
+            data-confirm={prune_now_confirm(@retention_days, @recording_retention_days)}
             disabled={@retention_running?}
             class="btn btn-sm btn-outline"
           >

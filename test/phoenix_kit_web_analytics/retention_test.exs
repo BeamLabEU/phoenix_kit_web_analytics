@@ -256,6 +256,43 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
     end
   end
 
+  describe "how long a pass may hold its connection" do
+    setup do
+      on_exit(fn -> Application.delete_env(:phoenix_kit_web_analytics, :rollup_timeout) end)
+    end
+
+    # On a checked-out connection the pool times the whole checkout, not each
+    # query, so the deadline has to be on the checkout itself: without it the
+    # repo's default 15 s cuts every pass that has a slow day in it.
+    test "run/0 checks its connection out with the pass's deadline" do
+      repo = PhoenixKitWebAnalytics.Test.Repo
+      task = Task.async(fn -> receive(do: (:go -> Retention.run())) end)
+
+      :erlang.trace_pattern({repo, :checkout, 2}, true, [])
+      :erlang.trace(task.pid, true, [:call])
+      on_exit(fn -> :erlang.trace_pattern({repo, :checkout, 2}, false, []) end)
+
+      send(task.pid, :go)
+      assert %{rolled_up: 0, pruned: 0} = Task.await(task, 30_000)
+
+      assert_received {:trace, _pid, :call, {^repo, :checkout, [_pass, options]}}
+      assert options == Retention.pass_options()
+      assert options[:timeout] >= :timer.hours(1)
+    end
+
+    test "is the hour between passes, or rollup_timeout when that is longer" do
+      assert Retention.pass_options() == [timeout: :timer.hours(1)]
+
+      Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, :timer.hours(3))
+      assert Retention.pass_options() == [timeout: :timer.hours(3)]
+
+      for unusable <- [0, -5, "7200000", nil, :infinity] do
+        Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, unusable)
+        assert Retention.pass_options() == [timeout: :timer.hours(1)]
+      end
+    end
+  end
+
   describe "run/0" do
     test "rolls up and prunes in one pass, and the trend survives the prune" do
       enable_tracking(%{"web_analytics_retention_days" => "10"})
@@ -346,6 +383,19 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
   describe "the watermark" do
     test "is nil before anything was rolled up" do
       assert Retention.rolled_through() == {:ok, nil}
+    end
+
+    # Found in review: core's get_setting/2 answers nil for a failed read, so
+    # an unreadable watermark read as "nothing rolled up yet".
+    test "an unreadable watermark is :error, not nil" do
+      # Undone with the test's transaction, and at once after the read.
+      Repo.query!("ALTER TABLE phoenix_kit_settings RENAME TO phoenix_kit_settings_away")
+
+      try do
+        ExUnit.CaptureLog.capture_log(fn -> assert Retention.rolled_through() == :error end)
+      after
+        Repo.query!("ALTER TABLE phoenix_kit_settings_away RENAME TO phoenix_kit_settings")
+      end
     end
 
     test "reaches yesterday after rollup_pending_days/0" do
@@ -634,6 +684,172 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
     end
   end
 
+  describe "the pass's statement bound" do
+    import ExUnit.CaptureLog
+
+    setup do
+      previous = Application.get_env(:phoenix_kit_web_analytics, :rollup_timeout)
+      Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, 200)
+
+      on_exit(fn ->
+        if previous,
+          do: Application.put_env(:phoenix_kit_web_analytics, :rollup_timeout, previous),
+          else: Application.delete_env(:phoenix_kit_web_analytics, :rollup_timeout)
+      end)
+    end
+
+    test "statement_timeout is rollup_timeout inside the pass and restored after" do
+      %{rows: [[before]]} = Repo.query!("SHOW statement_timeout")
+
+      inside =
+        Retention.with_statement_timeout(fn ->
+          %{rows: [[value]]} = Repo.query!("SHOW statement_timeout")
+          value
+        end)
+
+      assert inside == "200ms"
+      assert %{rows: [[^before]]} = Repo.query!("SHOW statement_timeout")
+    end
+
+    test "a statement running past rollup_timeout is cancelled" do
+      # Inside the test's sandbox transaction the cancel aborts the savepoint
+      # (outside a transaction, as in a real pass, the session carries on).
+      capture_log(fn ->
+        Repo.transaction(fn ->
+          send(
+            self(),
+            {:result,
+             Retention.with_statement_timeout(fn -> Repo.query("SELECT pg_sleep(3)") end)}
+          )
+        end)
+      end)
+
+      assert_received {:result, {:error, %Postgrex.Error{postgres: %{code: :query_canceled}}}}
+    end
+  end
+
+  describe "quietly/2" do
+    import ExUnit.CaptureLog
+
+    test "a raising or exiting cleanup step is logged, not raised" do
+      log =
+        capture_log(fn ->
+          assert :ok = Retention.quietly("unlock", fn -> raise "connection closed" end)
+          assert :ok = Retention.quietly("unlock", fn -> exit(:killed) end)
+        end)
+
+      assert log =~ "unlock failed: connection closed"
+      assert log =~ ":killed"
+    end
+  end
+
+  describe "the ages and the switch, as Config reads them" do
+    alias PhoenixKitWebAnalytics.Config
+
+    test "automatic deletion is off unless an operator switched it on" do
+      refute Config.auto_prune?()
+      enable_tracking(%{"web_analytics_retention_days" => "365"})
+      refute Config.auto_prune?()
+      enable_tracking(%{"web_analytics_auto_prune" => "true"})
+      assert Config.auto_prune?()
+    end
+
+    test "0 days keeps recordings forever, and a negative age deletes nothing" do
+      enable_tracking(%{"web_analytics_recording_retention_days" => "0"})
+      assert Config.recording_retention_days() == 0
+
+      enable_tracking(%{
+        "web_analytics_recording_retention_days" => "-5",
+        "web_analytics_retention_days" => "-5"
+      })
+
+      assert Config.recording_retention_days() == 0
+      assert Config.retention_days() == 0
+    end
+  end
+
+  describe "the hourly pass (scheduled_pass/0)" do
+    # An install upgraded from a version that pruned by default: the ages
+    # are stored (any save of the settings form wrote them) and old data of
+    # every kind is past them.
+    setup do
+      old_event = insert_event(%{inserted_at: days_ago(400)})
+      profile = insert_profile(usec(days_ago(400)))
+      recording = insert_recording(usec(days_ago(40)))
+
+      {:ok, event: old_event, profile: profile, recording: recording}
+    end
+
+    test "with automatic deletion never switched on, deletes nothing (the stored ages are not consent)",
+         ctx do
+      enable_tracking(%{
+        "web_analytics_retention_days" => "365",
+        "web_analytics_recording_retention_days" => "30"
+      })
+
+      assert %{rolled_up: rolled_up, pruned: 0} = Retention.scheduled_pass()
+      # The rollup still runs while tracking is on.
+      assert rolled_up > 0
+      assert_all_kept(ctx)
+    end
+
+    test "with automatic deletion and tracking both off, does nothing", ctx do
+      put_settings(%{"web_analytics_retention_days" => "365"})
+
+      assert Retention.scheduled_pass() == nil
+      assert Repo.aggregate(DailyStat, :count) == 0
+      assert_all_kept(ctx)
+    end
+
+    test "with automatic deletion on, prunes by the ages", ctx do
+      enable_tracking(%{
+        "web_analytics_auto_prune" => "true",
+        "web_analytics_retention_days" => "365",
+        "web_analytics_recording_retention_days" => "30"
+      })
+
+      assert %{pruned: 1} = Retention.scheduled_pass()
+      assert_all_deleted(ctx)
+    end
+
+    test "with automatic deletion on, prunes while tracking is off, its rollup included", ctx do
+      put_settings(%{
+        "web_analytics_auto_prune" => "true",
+        "web_analytics_retention_days" => "365",
+        "web_analytics_recording_retention_days" => "30"
+      })
+
+      refute PhoenixKitWebAnalytics.Config.enabled?()
+      # Nothing was rolled up yet: without the pass's own rollup the event
+      # would stay behind the watermark.
+      assert %{rolled_up: rolled_up, pruned: 1} = Retention.scheduled_pass()
+      assert rolled_up > 0
+      assert_all_deleted(ctx)
+    end
+
+    test "0 days keeps recordings (and raw events) forever, with automatic deletion on", ctx do
+      enable_tracking(%{
+        "web_analytics_auto_prune" => "true",
+        "web_analytics_retention_days" => "0",
+        "web_analytics_recording_retention_days" => "0"
+      })
+
+      assert %{pruned: 0} = Retention.scheduled_pass()
+      assert_all_kept(ctx)
+    end
+
+    test "Roll up & prune now (run/0) prunes with automatic deletion off", ctx do
+      enable_tracking(%{
+        "web_analytics_retention_days" => "365",
+        "web_analytics_recording_retention_days" => "30"
+      })
+
+      refute PhoenixKitWebAnalytics.Config.auto_prune?()
+      assert %{pruned: 1} = Retention.run()
+      assert_all_deleted(ctx)
+    end
+  end
+
   describe "the GenServer" do
     test "an unknown message is ignored without crashing" do
       assert {:noreply, %{some: :state}} = Retention.handle_info(:unexpected, %{some: :state})
@@ -653,6 +869,46 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
       assert :sys.get_state(pid) == %{}
       assert Process.alive?(pid)
     end
+  end
+
+  defp usec(%DateTime{} = at), do: %{at | microsecond: {0, 6}}
+
+  defp insert_profile(last_seen_at) do
+    Repo.insert!(%PhoenixKitWebAnalytics.Schemas.VisitorProfile{
+      visitor_id: "profile-#{System.unique_integer([:positive])}",
+      last_seen_at: last_seen_at
+    })
+  end
+
+  defp insert_recording(inserted_at) do
+    Repo.insert!(%PhoenixKitWebAnalytics.Schemas.Recording{
+      session_id: Ecto.UUID.generate(),
+      page_key: "page#{System.unique_integer([:positive])}",
+      seq: 0,
+      path: "/",
+      frames: %{},
+      inserted_at: inserted_at
+    })
+  end
+
+  defp put_settings(settings) do
+    Enum.each(settings, fn {key, value} ->
+      PhoenixKit.Settings.update_setting_with_module(key, value, "web_analytics")
+    end)
+
+    clear_settings_cache()
+  end
+
+  defp assert_all_kept(%{event: event, profile: profile, recording: recording}) do
+    assert Repo.get(Event, event.uuid)
+    assert Repo.get(PhoenixKitWebAnalytics.Schemas.VisitorProfile, profile.uuid)
+    assert Repo.get(PhoenixKitWebAnalytics.Schemas.Recording, recording.uuid)
+  end
+
+  defp assert_all_deleted(%{event: event, profile: profile, recording: recording}) do
+    refute Repo.get(Event, event.uuid)
+    refute Repo.get(PhoenixKitWebAnalytics.Schemas.VisitorProfile, profile.uuid)
+    refute Repo.get(PhoenixKitWebAnalytics.Schemas.Recording, recording.uuid)
   end
 
   defp rolled_sites,

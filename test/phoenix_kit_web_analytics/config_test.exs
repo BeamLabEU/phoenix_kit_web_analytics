@@ -64,11 +64,22 @@ defmodule PhoenixKitWebAnalytics.ConfigTest do
       assert Config.excluded?("/admin/web-analytics", exclusions)
     end
 
+    test "the default exclusions cover whole segments, not every path sharing the letters" do
+      exclusions = String.split(Config.default_exclusions(), "\n", trim: true)
+
+      for path <- ~w(/admin /admin/users /et/admin /dev/dashboard /live /live/x /phoenix/x
+                     /phoenix_kit /phoenix_kit/admin /phoenix_kit_dev),
+          do: assert(Config.excluded?(path, exclusions), path)
+
+      for path <- ~w(/administer /developers /livestream /phoenix-rising /et/developers),
+          do: refute(Config.excluded?(path, exclusions), path)
+    end
+
     test "collection_config/0 reads tracking as off when nothing says it's on" do
       config = Config.collection_config()
 
       refute config.enabled?
-      assert "/admin*" in config.exclusions
+      assert "/admin/*" in config.exclusions
       assert config.session_timeout_minutes == 30
     end
   end
