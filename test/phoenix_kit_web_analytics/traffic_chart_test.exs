@@ -31,6 +31,38 @@ defmodule PhoenixKitWebAnalytics.TrafficChartTest do
     assert html =~ "0 page views"
   end
 
+  test "each day is a focusable list item named with its figure, for keyboard, touch and screen readers" do
+    html = render_chart([0, 13])
+    doc = LazyHTML.from_fragment(html)
+
+    assert doc |> LazyHTML.query("#web-analytics-trend[role=group]") |> Enum.count() == 1
+    assert doc |> LazyHTML.query("[role=img]") |> Enum.empty?()
+
+    points = LazyHTML.query(doc, "[role=list] > [role=listitem]")
+    assert Enum.count(points) == 2
+    # Tab skips the empty day; the day with traffic is a stop.
+    assert doc |> LazyHTML.query("[role=listitem][tabindex='0']") |> Enum.count() == 1
+
+    assert LazyHTML.attribute(points, "aria-label") == [
+             "2026-12-01: 0 page views",
+             "2026-12-02: 13 page views"
+           ]
+
+    # The figure shows on keyboard focus as on hover (a tap is a hover on a touch screen).
+    assert html =~ "group-focus-visible:block"
+  end
+
+  test "the chart is named after the figure it draws" do
+    html =
+      render_component(&Components.traffic_chart/1,
+        series: [%{bucket: ~U[2026-12-01 00:00:00Z], visitors: 4}],
+        metric: :visitors,
+        bucket: :day
+      )
+
+    assert html =~ ~s(aria-label="Visitors over time")
+  end
+
   test "steps are whole numbers, and odd values don't break it" do
     # 9 / 4 = 2.25 → steps of 5 (not 2.5): 0, 5, 10.
     html = render_chart([9])
