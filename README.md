@@ -479,7 +479,9 @@ default — **Spot bots by behaviour**):
 - **speed** — more than 30 page views a minute from one visitor;
 - **no JavaScript** — a page that would have reported if its visitor ran
   JavaScript, and nothing came (no exit, click, live navigation or
-  client-script report from that visitor all day), judged after 30 minutes.
+  client-script report from that visitor all day), judged after 30 minutes
+  (two hours for a visit made only of client-script pages, below). A visit
+  by a signed-in user is never judged this way.
   Only pages that report count: a LiveView page running the hook, or — on a
   site whose pages aren't LiveView — a page the plug is told loads the client
   script (`plug PhoenixKitWebAnalytics.Plug, client_script: true`, judged only
@@ -487,8 +489,8 @@ default — **Spot bots by behaviour**):
   every page that copy counts includes the script). The script reports on a
   tracked click or when the page is left, and a blocker can stop it: with
   this option a visitor whose blocker stops the script is judged a bot too,
-  and one still reading a single page when it is judged is flagged until
-  they leave. Browsers sending Do Not Track or Global Privacy Control are
+  and one still reading a single page two hours on is flagged until they
+  leave. Browsers sending Do Not Track or Global Privacy Control are
   never judged this way. The check pauses for visits with a LiveView page
   while the hook is skipping LiveView visits behind a proxy; visits made
   only of client-script pages are still judged (see
@@ -498,7 +500,9 @@ A flagged visit is marked as a bot's with the reason (shown on the visit
 page), so every report drops it; later hits of the visit inherit the flag. A
 "no JavaScript" verdict can be wrong, so that visit's later hits are kept
 (flagged) and the flag lifts itself if the visit's JavaScript shows up after
-all — a tab left open without a click until it closes.
+all — a tab left open without a click until it closes. Every hourly pass also
+lifts it from the last day's visits whose visitor has shown JavaScript since,
+however that report arrived.
 
 A **speculative prefetch** — a page Chrome or Edge fetches or prerenders
 before anyone clicks it (`Sec-Purpose: prefetch…`, or the legacy
@@ -589,7 +593,7 @@ that appears mid-visit — an anonymous visitor signs in as an admin — is
 written back to the visit's earlier hits. Visits *before* that, from the
 same address, are not: no address is stored, so there is nothing to match
 them against. A visit long enough to reach back past a day already rolled
-up for good (more than three hours after that day ended) has its earlier
+up for good (more than five hours after that day ended) has its earlier
 hits marked, but that day's rollup keeps counting them: until retention
 prunes the day's raw events, a report counting own traffic in and one
 leaving it out can differ for that day by those hits.
@@ -811,7 +815,8 @@ An hourly background pass:
 1. **rolls up** each completed day into per-site totals and per-day
    breakdowns (pages, sources, devices, events … — the 5,000 most visited
    values per breakdown and day; tracked with a "rolled up through" date, and
-   re-rolled in the three hours after the day ends to catch late hits), then
+   re-rolled in the five hours after the day ends to catch late hits and
+   late bot verdicts), then
 2. **prunes**, only if you switched **Delete old data automatically** on
    (Settings → Collection, `web_analytics_auto_prune`): raw events past
    "Keep raw events" (365 days suggested; `0` keeps them), in batches and

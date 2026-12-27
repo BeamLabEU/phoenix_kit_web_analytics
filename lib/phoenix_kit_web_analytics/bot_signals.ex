@@ -15,11 +15,14 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
     * **No JavaScript** — a page that would have reported if its visitor
       ran JavaScript, and nothing came: no exit, click, live navigation or
       client-script report from that visitor all day. A LiveView page
-      connects within a second; the client script reports on a tracked click
-      or when the page is left (so a visitor still reading one page when it
-      is judged is flagged until the leave lifts it, and one whose blocker
-      stops the script stays flagged); a scraper that only fetches HTML never
-      reports. Only
+      connects within a second, so its visit is judged after 30 minutes; the
+      client script reports only on a tracked click or when the page is
+      left, so a visit made only of its pages is judged after two hours (a
+      visitor still reading one page by then is flagged until the leave lifts
+      it, and one whose blocker stops the script stays flagged); a scraper
+      that only fetches HTML never reports. A visit by a signed-in user is
+      never judged: the account is the sign of a person this judgement has
+      nothing better than. Only
       pages that report count — a LiveView page running
       `PhoenixKitWebAnalytics.LiveHook` (`metadata["lv"]`), or one the plug
       was told loads the client script (`client_script: true`,
@@ -32,7 +35,10 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   flag (dropped, while bot traffic isn't kept). A `"no_js"` verdict can be
   wrong, so its later hits are always kept, flagged, and the flag undoes
   itself if the visit shows it ran JavaScript after all (a tab left open
-  without a click until its exit).
+  without a click until its exit). Every pass also lifts the flag from the
+  visits of the last day whose visitor has shown JavaScript since, however
+  the report came: one that arrived in the instant between the judgement
+  and the flag, or a leave that started a visit of its own.
 
   On by default; `web_analytics_detect_bots` switches all three off.
 
@@ -69,6 +75,13 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   # A browser's live connection comes within a second; a visit is judged
   # once it has had this long.
   @judge_after_minutes 30
+  # The client script reports only on a tracked click or when the page is
+  # left, so a person reading one page sends nothing until they go: a visit
+  # made only of client-script pages gets this long.
+  @script_judge_after_minutes 120
+  # Flagged visits whose visitor has since shown JavaScript are lifted for
+  # this long after they started (a visitor ID lasts a day).
+  @lift_window_hours 26
   # Two hours of visit starts per hourly pass: each visit is seen at least
   # once even when a pass runs late.
   @window_hours 2
@@ -314,11 +327,14 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
 
   @doc """
   Judges the visits that started in the #{@window_hours} hours before the
-  last #{@judge_after_minutes} minutes (time enough to connect): a visit
-  that loaded a page that reports — a LiveView page running the hook, or a
-  page declared to load the client script while its reports are accepted —
-  by a visitor with no JavaScript report all day, is flagged `"no_js"`. Run by every retention
-  pass. Returns the number of visits flagged.
+  time they are given to report (#{@judge_after_minutes} minutes for a visit
+  with a LiveView page running the hook, #{div(@script_judge_after_minutes, 60)}
+  hours for one made only of pages declared to load the client script, while
+  its reports are accepted): such a visit, not signed in, by a visitor with
+  no JavaScript report all day, is flagged `"no_js"`. First lifts the flag
+  from the visits of the last #{@lift_window_hours} hours whose visitor has
+  shown JavaScript since (`lift_no_js/1`). Run by every retention pass.
+  Returns the number of visits flagged.
 
   Stateless on purpose: the window overlaps the previous pass's, and judging
   a visit twice gives the same answer (a flagged one is skipped, one with
@@ -332,14 +348,24 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
   """
   @spec judge_no_js(DateTime.t(), keyword()) :: non_neg_integer()
   def judge_no_js(now \\ DateTime.utc_now(), opts \\ []) do
+    lift_no_js(now)
+    batch = Keyword.get(opts, :batch, @batch)
+
     case if(detect?(), do: judged_pages(), else: :none) do
       :none ->
         0
 
       pages ->
-        to = DateTime.add(now, -@judge_after_minutes * 60, :second)
-        from = DateTime.add(to, -@window_hours * 3600, :second)
-        judge_window(pages, from, to, Keyword.get(opts, :batch, @batch))
+        live = if pages == :all, do: judge_after(:live, now, @judge_after_minutes, batch), else: 0
+
+        # Only while the script's reports are accepted: switched off, none
+        # would come, and every such visit would look like a bot's.
+        script =
+          if Config.client_script?(),
+            do: judge_after(:script_only, now, @script_judge_after_minutes, batch),
+            else: 0
+
+        live + script
     end
   rescue
     error ->
@@ -373,6 +399,59 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
 
         :none
     end
+  end
+
+  defp judge_after(pages, now, minutes, batch) do
+    to = DateTime.add(now, -minutes * 60, :second)
+    from = DateTime.add(to, -@window_hours * 3600, :second)
+    judge_window(pages, from, to, batch)
+  end
+
+  @doc """
+  Lifts the `"no_js"` flag from the visits that started in the
+  #{@lift_window_hours} hours before `now` whose visitor has a JavaScript
+  report after all — whenever and however it came. The collector lifts a
+  visit's flag when its own next report arrives; this catches what that
+  misses: a report stored in the instant between the judgement and the flag
+  (so the flag covered it too), one that joined another visit (a page open
+  longer than a day, a click after the visit timed out), and reports from
+  while detection was switched off. Never flags anything. Returns the number
+  of visits lifted.
+  """
+  @spec lift_no_js(DateTime.t()) :: non_neg_integer()
+  def lift_no_js(now \\ DateTime.utc_now()) do
+    since = DateTime.add(now, -@lift_window_hours * 3600, :second)
+
+    rows =
+      from(s in Event,
+        as: :start,
+        where: s.session_start and s.inserted_at >= ^since,
+        where: s.is_bot and fragment("?->>'bot' = 'no_js'", s.metadata),
+        where: exists(js_report_that_day()),
+        select: {s.session_id, s.visitor_id}
+      )
+      |> repo().all()
+
+    if rows != [] do
+      {ids, visitors} = Enum.unzip(rows)
+
+      from(e in Event,
+        where: e.session_id in ^ids and fragment("?->>'bot' = 'no_js'", e.metadata),
+        update: [set: [is_bot: false, metadata: fragment("? - 'bot'", e.metadata)]]
+      )
+      |> repo().update_all([])
+
+      Profiles.remove_reason(Enum.uniq(visitors), "no_js")
+    end
+
+    length(rows)
+  rescue
+    error ->
+      Logger.warning(
+        "[WebAnalytics] lifting no-JavaScript flags failed: #{Exception.message(error)}"
+      )
+
+      0
   end
 
   # Visits that started before this node had been up for the time a visit is
@@ -430,6 +509,7 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
       as: :start,
       where: s.session_start and s.inserted_at >= ^from and s.inserted_at < ^to,
       where: not s.is_bot,
+      where: not exists(signed_in()),
       where: not exists(js_report_that_day()),
       order_by: [asc: s.inserted_at, asc: s.session_id],
       limit: ^batch,
@@ -440,7 +520,9 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
     |> repo().all()
   end
 
-  defp judged(query, :all), do: where(query, [], exists(hooked_page_view()))
+  # A LiveView page: it connects within a second, whatever else the visit
+  # loaded.
+  defp judged(query, :live), do: where(query, [], exists(page_view_marked("lv")))
 
   # No LiveView page at all: a visit that also loaded one may have shown its
   # JavaScript only there, in a report the hook skipped.
@@ -460,19 +542,11 @@ defmodule PhoenixKitWebAnalytics.BotSignals do
     )
   end
 
-  # The visit loaded a page that reports: its LiveView runs the hook, or it
-  # loads the client script — counted only while the script's reports are
-  # accepted (switched off, none would come, and every such visit would look
-  # like a bot's).
-  defp hooked_page_view do
-    script? = Config.client_script?()
-
+  # A signed-in user anywhere in the visit.
+  defp signed_in do
     from(p in Event,
       where: p.session_id == parent_as(:start).session_id,
-      where: p.event_type == "pageview",
-      where:
-        fragment("?->>'lv' = 'true'", p.metadata) or
-          (^script? and fragment("?->>'js' = 'true'", p.metadata))
+      where: not is_nil(p.user_uuid)
     )
   end
 

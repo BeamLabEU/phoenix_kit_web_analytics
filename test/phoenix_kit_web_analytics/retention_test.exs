@@ -521,6 +521,12 @@ defmodule PhoenixKitWebAnalytics.RetentionTest do
 
       assert Retention.rollup_pending_days(early_today(1)) == 0
       assert %{pageviews: 2} = Repo.get_by!(DailyStat, date: yesterday())
+
+      # Still at four in the morning: a visit from yesterday's last hours made
+      # only of client-script pages gets its no-JavaScript verdict that late.
+      insert_event(%{inserted_at: days_ago(1)})
+      assert Retention.rollup_pending_days(early_today(4)) == 0
+      assert %{pageviews: 3} = Repo.get_by!(DailyStat, date: yesterday())
     end
 
     test "a settled day is not re-rolled" do

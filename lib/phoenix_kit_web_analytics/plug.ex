@@ -119,9 +119,9 @@ defmodule PhoenixKitWebAnalytics.Plug do
       script: a page without it never reports, and its visits would be
       flagged. Off by default. Unlike a live connection, the script reports
       only on a tracked click or when the page is left, and it can be stopped:
-      **a visitor whose blocker stops the script is judged a bot too**, and one
-      reading a single page past the 30-minute judgement is flagged until the
-      leave report lifts it. A browser sending Do Not Track or Global Privacy
+      **a visitor whose blocker stops the script is judged a bot too** (unless
+      signed in), and one reading a single page past the two-hour judgement
+      is flagged until the leave report lifts it. A browser sending Do Not Track or Global Privacy
       Control (the script stays silent for those) is never marked. Weigh that
       against the scrapers it catches.
 

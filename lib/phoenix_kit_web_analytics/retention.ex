@@ -35,10 +35,12 @@ defmodule PhoenixKitWebAnalytics.Retention do
   nothing at all if the watermark can't be read: a database hiccup must cost
   an hour of compaction, never a day of history.
 
-  A day is re-rolled by the passes in the first #{3} hours after it ends. A
+  A day is re-rolled by the passes in the first #{5} hours after it ends. A
   hit that was being written as midnight passed lands in "yesterday" after
-  that day's first rollup; a re-roll picks it up, and replacing the day whole
-  makes it idempotent. After that the day is final — re-rolling it every hour
+  that day's first rollup, and a visit of the day's last hours made only of
+  client-script pages gets its no-JavaScript verdict up to four hours after
+  it started (`PhoenixKitWebAnalytics.BotSignals`); a re-roll picks both up,
+  and replacing the day whole makes it idempotent. After that the day is final — re-rolling it every hour
   would re-read a whole day of raw events 24 times for nothing.
 
   Each breakdown keeps at most #{5_000} values per day (the most visited), so a
@@ -85,7 +87,9 @@ defmodule PhoenixKitWebAnalytics.Retention do
   @delete_batch 5_000
   @max_delete_batches 200
   @reroll_days 2
-  @settle_seconds 3 * 3600
+  # Past the latest no-JavaScript verdict on a day's last visits: two hours
+  # to report, a two-hour window, and a pass that may run up to an hour late.
+  @settle_seconds 5 * 3600
   @max_dim_rows 5_000
   @backfill_batch 5_000
   @max_backfill_batches 100
