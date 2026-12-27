@@ -163,7 +163,9 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
     # `Bots.reason/1`), as "other" when it isn't.
     labels = PhoenixKitWebAnalytics.UserAgent.bot_labels()
     pattern = PhoenixKitWebAnalytics.Bots.reason_pattern()
-    reserved = PhoenixKitWebAnalytics.Bots.reserved_reasons()
+    # A host's " NO_JS " is no rule's verdict: it counts as "other".
+    reserved =
+      PhoenixKitWebAnalytics.Bots.reserved_reasons() ++ ~w(no_js rate webdriver prefetch)
 
     classified =
       from(e in query,
@@ -175,8 +177,8 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
               """
               CASE WHEN ?->>'bot' IN ('no_js', 'rate', 'webdriver', 'prefetch') THEN ?->>'bot'
                    WHEN ?->>'bot' IS NULL OR ? IS NOT DISTINCT FROM 'bot' THEN 'user_agent'
-                   WHEN lower(?->>'bot') ~ ? AND NOT lower(?->>'bot') = ANY(?)
-                     THEN lower(?->>'bot')
+                   WHEN lower(btrim(?->>'bot')) ~ ? AND NOT lower(btrim(?->>'bot')) = ANY(?)
+                     THEN lower(btrim(?->>'bot'))
                    ELSE 'other' END
               """,
               e.metadata,

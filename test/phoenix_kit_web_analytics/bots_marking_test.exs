@@ -75,14 +75,18 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
 
     test "marking again changes nothing, and a dry run changes nothing at all" do
       insert_event(%{visitor_id: "v", inserted_at: at(1)})
+      insert_event(%{visitor_id: "person", inserted_at: at(1)})
+      assert :ok = Retention.rollup_day(day(1))
 
       assert {:ok, %{events: 1, days: [_], dry_run: true}} =
                Bots.mark(["v"], "scraper", dry_run: true)
 
-      refute Repo.one(from(e in Event, select: e.is_bot))
+      refute Repo.one(from(e in Event, where: e.visitor_id == "v", select: e.is_bot))
 
       assert {:ok, %{events: 1}} = Bots.mark(["v"], "scraper")
-      assert {:ok, %{events: 0, days: []}} = Bots.mark(["v"], "scraper")
+      # Nothing left to mark; the day is rolled up again all the same, so a
+      # run whose rebuild failed is repaired by running it again.
+      assert {:ok, %{events: 0, rebuilt: [_]}} = Bots.mark(["v"], "scraper")
     end
 
     test "takes visits, or any query over the events, within a time range" do
@@ -113,9 +117,13 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
       # would be lifted by the visitor's next click.
       assert {:error, :invalid_reason} = Bots.mark(["v"], "no_js")
       assert {:error, :invalid_reason} = Bots.mark(["v"], String.duplicate("x", 21))
+      # A bot-score reason would add its weight to the profile's score.
+      assert {:error, :invalid_reason} = Bots.mark(["v"], "declared_bot")
       assert {:error, :invalid_target} = Bots.mark({:sessions, ["not-a-uuid"]}, "scraper")
       assert {:error, :invalid_target} = Bots.mark(from(p in "other_table"), "scraper")
       assert {:error, :invalid_target} = Bots.mark(:nope, "scraper")
+      # A bound that isn't a time must not turn into no bound.
+      assert {:error, :invalid_period} = Bots.mark(["v"], "scraper", from: "2026-12-20")
 
       refute Repo.one(from(e in Event, select: e.is_bot))
     end
@@ -132,6 +140,70 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
 
       assert {:ok, %{events: 2}} =
                Bots.mark(from(e in Event, where: e.path == "/feed"), "scraper")
+    end
+
+    test "a day the passes haven't rolled up yet is left to them" do
+      insert_event(%{visitor_id: "v", inserted_at: at(2)})
+
+      assert {:ok, %{events: 1, days: [_], rebuilt: [], skipped: []}} =
+               Bots.mark(["v"], "scraper")
+
+      # No rollup rows were made early: the pass rolls the day up later.
+      assert pageviews(day(2)) == 0
+      assert bot_rows(day(2)) == []
+    end
+
+    test "a query runs as written: its order and limit pick the visits" do
+      older = insert_event(%{visitor_id: "a", path: "/feed", inserted_at: at(2)})
+      newer = insert_event(%{visitor_id: "b", path: "/feed", inserted_at: at(1)})
+
+      newest_feed =
+        from(e in Event, where: e.path == "/feed", order_by: [desc: e.inserted_at], limit: 1)
+
+      assert {:ok, %{events: 1}} = Bots.mark(newest_feed, "scraper")
+
+      assert Repo.all(from(e in Event, where: e.is_bot, select: e.session_id)) == [
+               newer.session_id
+             ]
+
+      refute older.session_id in Repo.all(from(e in Event, where: e.is_bot, select: e.session_id))
+    end
+
+    test "a visit marked across midnight is marked whole, though the query names one day" do
+      first = insert_event(%{visitor_id: "v", path: "/feed", inserted_at: at(2)})
+
+      insert_event(%{
+        visitor_id: "v",
+        session_id: first.session_id,
+        path: "/",
+        inserted_at: DateTime.add(at(2), 86_400, :second)
+      })
+
+      query = from(e in Event, where: e.path == "/feed" and not e.is_bot)
+      assert {:ok, %{events: 2, days: [_, _]}} = Bots.mark(query, "scraper")
+    end
+
+    test "unmark/3 works on rows with no device type, and keeps a reason another visit still has" do
+      one = insert_event(%{visitor_id: "v", device_type: nil, inserted_at: at(2)})
+      two = insert_event(%{visitor_id: "v", device_type: nil, inserted_at: at(1)})
+
+      Repo.insert!(%PhoenixKitWebAnalytics.Schemas.VisitorProfile{
+        visitor_id: "v",
+        last_seen_at: DateTime.utc_now()
+      })
+
+      assert {:ok, %{events: 2}} = Bots.mark(["v"], "scraper")
+      assert {:ok, %{events: 1}} = Bots.unmark({:sessions, [one.session_id]}, "scraper")
+      refute Repo.one(from(e in Event, where: e.session_id == ^one.session_id, select: e.is_bot))
+      assert Repo.one(from(e in Event, where: e.session_id == ^two.session_id, select: e.is_bot))
+
+      assert ["scraper"] =
+               Repo.one(
+                 from(p in PhoenixKitWebAnalytics.Schemas.VisitorProfile,
+                   where: p.visitor_id == "v",
+                   select: p.bot_reasons
+                 )
+               )
     end
 
     test "the visit's later hits keep the mark, and unmark/3 takes it back" do
@@ -208,7 +280,8 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
       assert :ok = Retention.rollup_day(day(40))
 
       assert {:ok, %{events: 2, rebuilt: [], skipped: skipped}} = Bots.mark(["v"], "scraper")
-      assert Enum.sort(skipped, Date) == [day(40), Date.utc_today()]
+      # Today isn't listed: it needs no rebuild.
+      assert skipped == [day(40)]
 
       assert pageviews(day(40)) == 2
     end

@@ -257,19 +257,36 @@ defmodule PhoenixKitWebAnalytics.Retention do
   rollup holds (fewer means some were pruned under a shorter retention since
   raised). Rolling such a day again would replace its totals with what is
   left.
+
+  A day the passes haven't rolled up yet (after the watermark, with no
+  rollup rows) is in neither list: the pass rolls it up from its events as
+  they are by then. Rolling it up early would leave rows that a later
+  no-JavaScript verdict on the same day then can't replace (the pass keeps
+  a rollup whose raw totals have fallen below it).
   """
   @spec rebuildable_days([Date.t()]) :: {[Date.t()], [Date.t()]}
   def rebuildable_days(dates) when is_list(dates) do
     today = Date.utc_today()
 
+    through =
+      case rolled_through() do
+        {:ok, %Date{} = date} -> date
+        _ -> nil
+      end
+
     dates
     |> Enum.uniq()
     |> Enum.sort(Date)
+    |> Enum.filter(
+      &(Date.compare(&1, today) == :lt and (rolled_by?(&1, through) or day_has_rows?(&1)))
+    )
     |> Enum.split_with(fn date ->
-      Date.compare(date, today) == :lt and not pruning?(date) and
-        not (day_has_rows?(date) and raw_below_rollup?(date))
+      not pruning?(date) and not (day_has_rows?(date) and raw_below_rollup?(date))
     end)
   end
+
+  defp rolled_by?(_date, nil), do: false
+  defp rolled_by?(date, through), do: Date.compare(date, through) != :gt
 
   @doc """
   Rolls `dates` up again (`rollup_day/1`), whatever their raw totals now
@@ -426,16 +443,19 @@ defmodule PhoenixKitWebAnalytics.Retention do
   defp cap_reasons(rows) do
     {fixed, custom} = Enum.split_with(rows, &(&1.reason in @rule_reasons))
 
+    # Ranked by reason, whatever bot names split it into rows.
     folded =
       custom
       |> Enum.group_by(& &1.site)
       |> Enum.flat_map(fn {_site, site_rows} ->
-        {kept, rest} =
+        kept =
           site_rows
-          |> Enum.sort_by(&{-&1.visits, -&1.hits, &1.reason})
-          |> Enum.split(@max_custom_reasons)
+          |> Enum.group_by(& &1.reason, &to_integer_if_decimal(&1.visits))
+          |> Enum.sort_by(fn {reason, visits} -> {-Enum.sum(visits), reason} end)
+          |> Enum.take(@max_custom_reasons)
+          |> MapSet.new(&elem(&1, 0))
 
-        kept ++ Enum.map(rest, &%{&1 | reason: "other"})
+        Enum.map(site_rows, &if(&1.reason in kept, do: &1, else: %{&1 | reason: "other"}))
       end)
 
     (fixed ++ folded)
