@@ -146,13 +146,16 @@ can't, stays optional, and never writes a cookie or storage.
 - `retention.ex` — the hourly pass, one at a time across nodes (a session
   advisory lock): session-start backfill, the no-JavaScript bot judgement,
   recording prune, rollup into `daily_stats` + `daily_dims` (watermark
-  `web_analytics_rolled_through`; a day is re-rolled for 3 hours after it
-  ends), event prune (never past the watermark; fails closed). The three
+  `web_analytics_rolled_through`, saved as the roll goes, at most 60 days
+  and `rollup_budget_ms` of new days per pass; a day is re-rolled for 3
+  hours after it ends), event prune (never past the watermark; fails closed). The three
   prunes (recordings, profiles, events) run on the timer only when
   `web_analytics_auto_prune` is on (default off on every install, upgrades
   included: no automatic delete is on by default); then also while
   tracking is off. Off, the timer rolls up only, and only while tracking is
-  on. `run/0` (the "Roll up & prune now" button) always prunes. Bot traffic
+  on. Each step runs isolated (`step/2`): a failure is logged by name and
+  the rest of the pass still runs. `run/0` (the "Roll up & prune now"
+  button) always prunes. Bot traffic
   is rolled up on its own into `daily_bots` (per rule and bot name,
   `Dimensions.bots/1`), read back by `RollupReader.bots/1` /
   `Reports.automated/1` — the "judged automated" numbers on Overview, Bots

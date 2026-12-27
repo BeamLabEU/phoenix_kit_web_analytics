@@ -831,7 +831,12 @@ in Settings is a button a person clicks: it prunes by the ages set, whether
 or not the switch is on (its confirmation says what it will delete).
 
 One pass runs at a time across all nodes (a database lock), "Roll up & prune
-now" included.
+now" included. Each of its steps runs on its own: one that fails is logged
+(`[WebAnalytics] retention: <step> failed: …`) and the rest still run. A
+backlog (a first run, or a schema step that resets the rollups) is rolled a
+day at a time, at most 60 days and 10 minutes of starting new days per pass;
+progress is saved as it goes, so a pass cut off part way keeps the days it
+finished and the next one carries on from there.
 
 Reports read finished days from those rollups and only today from raw events,
 so a year's report costs about what a day's does, and pruned days keep their
@@ -934,6 +939,12 @@ config :phoenix_kit_web_analytics, presence_supersede_ms: 30_000
 # inside the hourly pass it is the session's statement_timeout). The pass as
 # a whole may hold its connection for an hour, or this long if it is longer.
 config :phoenix_kit_web_analytics, rollup_timeout: 7_200_000
+
+# How long one pass keeps starting new days of a rollup backlog (ms, default
+# 10 minutes; 0 rolls one day a pass), and how often it saves its progress
+# (ms, default 30 s; 0 after every day). Days not reached roll next pass.
+config :phoenix_kit_web_analytics, rollup_budget_ms: 600_000
+config :phoenix_kit_web_analytics, rollup_checkpoint_ms: 30_000
 
 # API requests kept per visitor a minute (four times that per network).
 config :phoenix_kit_web_analytics, api_events_per_minute: 60

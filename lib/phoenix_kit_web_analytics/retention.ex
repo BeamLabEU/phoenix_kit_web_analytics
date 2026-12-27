@@ -27,9 +27,11 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
   Progress is a single date — "every day up to and including this one is
   rolled up" — kept in the `web_analytics_rolled_through` setting. Each pass
-  walks forward from it (at most #{60} days at a time, so a first run against a
-  large backlog spreads over several hours), and advances it only past days
-  whose rollup committed. Prune never deletes past the watermark, and does
+  walks forward from it — at most #{60} days, and no new day once it has spent
+  ten minutes (`rollup_budget_ms`), so a first run against a large backlog
+  spreads over several hours — and advances it only past days whose rollup
+  committed, stopping at the first that fails. It is saved as the walk goes,
+  so a pass cut off part way keeps the days it finished. Prune never deletes past the watermark, and does
   nothing at all if the watermark can't be read: a database hiccup must cost
   an hour of compaction, never a day of history.
 
@@ -92,6 +94,8 @@ defmodule PhoenixKitWebAnalytics.Retention do
                   scroll_count duration_ms_sum duration_count)a
   @watermark_key "web_analytics_rolled_through"
   @rollup_timeout :timer.minutes(10)
+  @rollup_budget_ms :timer.minutes(10)
+  @rollup_checkpoint_ms :timer.seconds(30)
 
   @doc false
   def start_link(opts \\ []) do
@@ -135,12 +139,16 @@ defmodule PhoenixKitWebAnalytics.Retention do
     if try_lock() do
       try do
         with_statement_timeout(fn ->
-          backfill_session_starts()
-          PhoenixKitWebAnalytics.BotSignals.judge_no_js()
-          if prune?, do: PhoenixKitWebAnalytics.Recordings.prune()
-          if prune?, do: PhoenixKitWebAnalytics.Profiles.prune()
-          rolled_up = rollup_pending_days()
-          %{rolled_up: rolled_up, pruned: if(prune?, do: prune_old_events(), else: 0)}
+          # Each step on its own: one that fails (a day's rollup cut off, a
+          # prune's lock wait) costs its own work this hour, not every step
+          # after it.
+          step(:backfill_session_starts, &backfill_session_starts/0)
+          step(:judge_no_js, fn -> PhoenixKitWebAnalytics.BotSignals.judge_no_js() end)
+          if prune?, do: step(:prune_recordings, &PhoenixKitWebAnalytics.Recordings.prune/0)
+          if prune?, do: step(:prune_profiles, &PhoenixKitWebAnalytics.Profiles.prune/0)
+          rolled_up = step(:rollup_pending_days, fn -> rollup_pending_days() end)
+          pruned = if prune?, do: step(:prune_old_events, &prune_old_events/0), else: 0
+          %{rolled_up: count_or_zero(rolled_up), pruned: count_or_zero(pruned)}
         end)
       after
         # Reports (and the cached watermark) re-read what this pass changed
@@ -154,6 +162,36 @@ defmodule PhoenixKitWebAnalytics.Retention do
     else
       Logger.info("[WebAnalytics] retention pass skipped: another pass is running")
       %{rolled_up: 0, pruned: 0}
+    end
+  end
+
+  # Runs one step of the pass. A step that raises, throws or exits is logged
+  # by name and answers 0, and the pass goes on: when the connection itself
+  # died, each later step fails the same way and logs, and the pass ends.
+  defp step(name, fun) do
+    test_hook({:step, name})
+    fun.()
+  rescue
+    error ->
+      Logger.warning("[WebAnalytics] retention: #{name} failed: #{Exception.message(error)}")
+      0
+  catch
+    kind, reason ->
+      Logger.warning("[WebAnalytics] retention: #{name} failed: #{inspect({kind, reason})}")
+      0
+  end
+
+  defp count_or_zero(count) when is_integer(count), do: count
+  defp count_or_zero(_other), do: 0
+
+  # A test seam, unset outside tests: `config :phoenix_kit_web_analytics,
+  # :retention_test_hook` set to a one-argument function, called with
+  # `{:step, name}` before each step of a pass and `{:day, date}` before each
+  # day of the forward roll, so a test can make either fail part way.
+  defp test_hook(event) do
+    case Application.get_env(:phoenix_kit_web_analytics, :retention_test_hook) do
+      hook when is_function(hook, 1) -> hook.(event)
+      _ -> :ok
     end
   end
 
@@ -188,9 +226,14 @@ defmodule PhoenixKitWebAnalytics.Retention do
   Rolls up the completed days past the watermark, and re-rolls the last
   #{@reroll_days}.
 
-  Returns the number of newly rolled-up days that had traffic. At most
-  #{@max_days_per_run} days are handled per pass. Stops at the first day whose
-  rollup fails, so the watermark never skips a day.
+  Returns the number of newly rolled-up days that had traffic and whose
+  progress was saved. At most #{@max_days_per_run} days are handled per pass,
+  and no new day is started once the pass has spent its time budget
+  (`rollup_budget_ms`, default 10 minutes; the first day always runs); the
+  rest roll next pass. Stops at the first day whose rollup fails, so the
+  watermark never skips a day. The watermark is saved as the roll goes (see
+  `rollup_checkpoint_ms`), so a pass cut off part way keeps the days it
+  finished.
   """
   @spec rollup_pending_days(DateTime.t()) :: non_neg_integer()
   def rollup_pending_days(now \\ DateTime.utc_now()) do
@@ -203,6 +246,8 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
       {:ok, first} ->
         last = Enum.min([Date.add(first, @max_days_per_run - 1), yesterday], Date)
+        # Days the budget leaves un-rolled are past `first`, so reroll_recent
+        # skips them too: they are new days for the next pass, not re-rolls.
         count = roll_forward(Date.range(first, last))
         reroll_recent(yesterday, first, now)
         count
@@ -621,24 +666,93 @@ defmodule PhoenixKitWebAnalytics.Retention do
     end
   end
 
-  # The watermark moves once, to the last day that rolled up — not once per
-  # day: every core setting write is a permanent `setting.changed` activity
-  # entry, and a catch-up over a long backlog would write one per day. Days
-  # past a failure stay un-rolled (the watermark stops before them), and a
-  # pass that dies half way simply rolls the same days again — a roll-up is
-  # idempotent.
+  # Rolls the days in order, stopping at the first failure (the watermark
+  # never skips a day) or once the time budget is spent. Progress is saved
+  # as it goes, so a pass cut off part way — its connection killed, its
+  # deadline reached — keeps the days it finished instead of rolling them all
+  # again next hour, and losing them again where it is cut off at the same
+  # day each time. Saved at most every `rollup_checkpoint_ms` (and at the
+  # end), not after every day: every core setting write is a permanent
+  # `setting.changed` activity entry, and a catch-up over a long backlog
+  # would write one per day. A pass that dies between saves rolls those days
+  # again — a roll-up is idempotent.
+  #
+  # The count is of days with traffic whose progress was saved: a failed save
+  # stops the roll, and the days since the last save don't count.
   defp roll_forward(dates) do
-    {count, last_rolled} =
-      Enum.reduce_while(dates, {0, nil}, fn date, {count, _last} = acc ->
-        case roll_unless_pruning(date) do
-          :kept -> {:cont, {count, date}}
-          :ok -> {:cont, {if(day_has_rows?(date), do: count + 1, else: count), date}}
-          _ -> {:halt, acc}
-        end
-      end)
+    started = now_ms()
+    acc = %{rolled: 0, saved: 0, unsaved: 0, pending: nil, saved_at: started, started: started}
 
-    # The tuple's last date is the one before a failure when it halted.
-    if last_rolled && advance_watermark(last_rolled) != :ok, do: 0, else: count
+    result = Enum.reduce_while(dates, acc, &roll_next/2)
+
+    case save(result) do
+      {:ok, acc} -> acc.saved
+      {:error, acc} -> acc.saved
+    end
+  end
+
+  defp roll_next(date, acc) do
+    if acc.rolled > 0 and over_budget?(acc.started) do
+      {:halt, acc}
+    else
+      test_hook({:day, date})
+      acc = %{acc | rolled: acc.rolled + 1}
+
+      case roll_unless_pruning(date) do
+        :kept -> checkpoint(%{acc | pending: date})
+        :ok -> checkpoint(%{acc | pending: date, unsaved: acc.unsaved + rows(date)})
+        _ -> {:halt, acc}
+      end
+    end
+  end
+
+  defp rows(date), do: if(day_has_rows?(date), do: 1, else: 0)
+
+  defp checkpoint(acc) do
+    if now_ms() - acc.saved_at >= checkpoint_ms() do
+      case save(acc) do
+        {:ok, acc} -> {:cont, acc}
+        {:error, acc} -> {:halt, acc}
+      end
+    else
+      {:cont, acc}
+    end
+  end
+
+  # Writes the pending day as the watermark. A write that fails leaves the
+  # watermark where it was, so its days don't count; the roll stops there.
+  defp save(%{pending: nil} = acc), do: {:ok, acc}
+
+  defp save(acc) do
+    case advance_watermark(acc.pending) do
+      :ok ->
+        {:ok,
+         %{acc | saved: acc.saved + acc.unsaved, unsaved: 0, pending: nil, saved_at: now_ms()}}
+
+      _error ->
+        {:error, %{acc | unsaved: 0, pending: nil}}
+    end
+  end
+
+  defp over_budget?(started), do: now_ms() - started >= budget_ms()
+
+  defp now_ms, do: System.monotonic_time(:millisecond)
+
+  # How long the forward roll may keep starting new days (ms; default 10
+  # minutes): `config :phoenix_kit_web_analytics, rollup_budget_ms:`. 0 rolls
+  # one day a pass. The day under way when it runs out is finished.
+  defp budget_ms, do: non_neg_env(:rollup_budget_ms, @rollup_budget_ms)
+
+  # How often the forward roll saves the watermark (ms; default 30 s):
+  # `config :phoenix_kit_web_analytics, rollup_checkpoint_ms:`. 0 saves
+  # after every day.
+  defp checkpoint_ms, do: non_neg_env(:rollup_checkpoint_ms, @rollup_checkpoint_ms)
+
+  defp non_neg_env(key, default) do
+    case Application.get_env(:phoenix_kit_web_analytics, key, default) do
+      ms when is_integer(ms) and ms >= 0 -> ms
+      _ -> default
+    end
   end
 
   # A day already rolled up is kept as it is when its raw events can't be
