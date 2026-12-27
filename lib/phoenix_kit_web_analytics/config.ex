@@ -38,6 +38,7 @@ defmodule PhoenixKitWebAnalytics.Config do
   | `web_analytics_exclude_internal_network` | `true` | Leave internal-network traffic out of the statistics |
   | `web_analytics_exclude_admin` | `true` | Leave the site staff's own visits out of the statistics |
   | `web_analytics_exclude_admin_network` | `true` | Leave visits from the staff's networks out of the statistics |
+  | `web_analytics_exclude_datacenter` | `true` | Leave visits from hosting providers' networks out of the statistics (see `PhoenixKitWebAnalytics.Hosting`) |
   | `web_analytics_internal_roles` | `Owner, Admin` | Roles whose holders are site staff (comma-separated; `-` is no one) |
   | `web_analytics_internal_networks_secret` | empty | The site's own networks (CIDR, one per line or comma-separated), added to the config's `internal_networks` |
   | `web_analytics_admin_network_hours` | `24` | How long a staff sign-in marks its network; `0` turns that off |
@@ -66,7 +67,7 @@ defmodule PhoenixKitWebAnalytics.Config do
   for a visitor — see `PhoenixKitWebAnalytics.Consent`. `always` is what the
   module did before they existed.
 
-  The flags behind the three `exclude_*` keys are described in
+  The flags behind the four `exclude_*` keys are described in
   `PhoenixKitWebAnalytics.TrafficFlags`. The internal networks come from two
   places, both counted: the `web_analytics_internal_networks_secret` setting
   (one network per line, edited in Settings) and the host's runtime config:
@@ -111,6 +112,7 @@ defmodule PhoenixKitWebAnalytics.Config do
   @exclude_internal_network_key "web_analytics_exclude_internal_network"
   @exclude_admin_key "web_analytics_exclude_admin"
   @exclude_admin_network_key "web_analytics_exclude_admin_network"
+  @exclude_datacenter_key "web_analytics_exclude_datacenter"
   @internal_roles_key "web_analytics_internal_roles"
   @admin_network_hours_key "web_analytics_admin_network_hours"
   # "secret" in the name keeps the addresses out of core's activity log (see
@@ -147,7 +149,8 @@ defmodule PhoenixKitWebAnalytics.Config do
   @exclude_flag_keys [
     internal_network: @exclude_internal_network_key,
     admin: @exclude_admin_key,
-    admin_network: @exclude_admin_network_key
+    admin_network: @exclude_admin_network_key,
+    datacenter: @exclude_datacenter_key
   ]
 
   @module_key "web_analytics"
@@ -178,6 +181,7 @@ defmodule PhoenixKitWebAnalytics.Config do
     @exclude_internal_network_key,
     @exclude_admin_key,
     @exclude_admin_network_key,
+    @exclude_datacenter_key,
     @internal_roles_key,
     @internal_networks_key,
     @admin_network_hours_key,
@@ -731,6 +735,7 @@ defmodule PhoenixKitWebAnalytics.Config do
       exclude_internal_network: @exclude_internal_network_key,
       exclude_admin: @exclude_admin_key,
       exclude_admin_network: @exclude_admin_network_key,
+      exclude_datacenter: @exclude_datacenter_key,
       internal_roles: @internal_roles_key,
       internal_networks: @internal_networks_key,
       admin_network_hours: @admin_network_hours_key,

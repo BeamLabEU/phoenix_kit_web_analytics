@@ -386,7 +386,8 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
       |> render_submit(%{"exclude_admin_network" => "false", "admin_network_hours" => "12"})
 
       clear_settings_cache()
-      assert PhoenixKitWebAnalytics.Config.excluded_flags() == 3
+      # Internal network, staff and hosting networks stay left out; staff networks count in.
+      assert PhoenixKitWebAnalytics.Config.excluded_flags() == 35
       assert PhoenixKitWebAnalytics.Config.collection_config().admin_network_hours == 12
     end
 

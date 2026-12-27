@@ -32,6 +32,7 @@ defmodule PhoenixKitWebAnalytics.Admin do
     :exclude_internal_network,
     :exclude_admin,
     :exclude_admin_network,
+    :exclude_datacenter,
     :store_user_agent,
     :store_headers,
     :store_network,

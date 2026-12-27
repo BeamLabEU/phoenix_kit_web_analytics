@@ -850,7 +850,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
             <h2 class="text-sm font-semibold">{gettext("Your own traffic")}</h2>
             <p class="text-xs text-base-content/50">
               {gettext(
-                "Visits by the site's own people are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Own traffic. Only the mark is stored, never an address."
+                "Visits by the site's own people are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Flagged traffic. Only the mark is stored, never an address."
               )}
             </p>
           </div>
@@ -949,6 +949,18 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           <p class="-mt-2 text-xs text-base-content/50">
             {gettext("0 stops marking staff networks. Kept in memory only.")}
           </p>
+
+          <.checkbox
+            name="exclude_datacenter"
+            checked={flag_excluded?(@config, :datacenter)}
+            label={gettext("Leave out hosting networks")}
+          >
+            <:description>
+              {gettext(
+                "Visits from the networks of hosting providers, clouds and VPN services, where bot farms run real browsers from — the networks the app's config lists (hosting_asns, hosting_asn?), or that the geo resolver calls a hosting provider's. Nobody is blocked: a person on a VPN is counted apart, and the reports can show these visits on their own."
+              )}
+            </:description>
+          </.checkbox>
         </section>
 
         <section

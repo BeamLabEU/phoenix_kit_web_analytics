@@ -113,6 +113,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Consent
   alias PhoenixKitWebAnalytics.Geo
+  alias PhoenixKitWebAnalytics.Hosting
   alias PhoenixKitWebAnalytics.InternalTraffic
   alias PhoenixKitWebAnalytics.Profiles
   alias PhoenixKitWebAnalytics.Referrer
@@ -314,7 +315,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
       log_bot_drop(hit, fn -> "user_agent:#{UserAgent.bot_marker(hit[:user_agent])}" end)
       {:error, :bot}
     else
-      hit |> name_bot(ua) |> insert_event(config, ua)
+      hit |> name_bot(ua) |> resolve_geo(config) |> insert_event(config, ua)
     end
   end
 
@@ -493,11 +494,40 @@ defmodule PhoenixKitWebAnalytics.Collector do
   defp profile_allowed?(%{consent: %{profile: false}}), do: false
   defp profile_allowed?(_hit), do: true
 
-  # A staff member's hit also marks their network (the plug does the same for
-  # requests to excluded paths, before this point).
-  defp hit_flags(%{traffic_flags: flags}, _config) when is_integer(flags), do: flags
+  # The resolver is asked once per hit, off the request and before the
+  # transaction: for the location, and for the network (which the profile
+  # keeps and `Hosting` reads). An edge-provided country is taken as it is,
+  # and the resolver then asked for the network only when something needs
+  # it. A network the hit already carries is taken at its word.
+  defp resolve_geo(hit, config) do
+    edge? = match?(%{country_code: code} when is_binary(code) and code != "", hit[:location])
+    network? = is_map(hit[:network])
 
-  defp hit_flags(hit, config) do
+    cond do
+      edge? and (network? or not (config.store_network? or Hosting.configured?())) ->
+        hit
+
+      edge? ->
+        Map.put(hit, :network, network_of(Geo.resolve(hit[:ip])))
+
+      true ->
+        resolved = Geo.resolve(hit[:ip])
+        hit = Map.put(hit, :resolved_location, resolved)
+        if network?, do: hit, else: Map.put(hit, :network, network_of(resolved))
+    end
+  end
+
+  defp network_of(location), do: Map.take(location, [:asn, :network, :hosting])
+
+  # A staff member's hit also marks their network (the plug does the same for
+  # requests to excluded paths, before this point). A hosting provider's
+  # network is marked whoever the visitor is — an anonymous view too: the bit
+  # says nothing about the person.
+  defp hit_flags(hit, config), do: own_flags(hit, config) ||| hosting_flag(hit)
+
+  defp own_flags(%{traffic_flags: flags}, _config) when is_integer(flags), do: flags
+
+  defp own_flags(hit, config) do
     flags = InternalTraffic.flags(hit, config)
 
     if (flags &&& TrafficFlags.bit(:admin)) != 0,
@@ -505,6 +535,9 @@ defmodule PhoenixKitWebAnalytics.Collector do
 
     flags
   end
+
+  defp hosting_flag(hit),
+    do: if(Hosting.hosting?(hit[:network]), do: TrafficFlags.bit(:datacenter), else: 0)
 
   defp insert_stitched(hit, config, ua, {visitor_id, flags}, site, now, anchor) do
     speed = speed(hit, config, visitor_id)
@@ -938,7 +971,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
     location =
       case hit[:location] do
         %{country_code: code} = location when is_binary(code) and code != "" -> location
-        _ -> Geo.resolve(hit[:ip])
+        _ -> hit[:resolved_location] || Geo.resolve(hit[:ip])
       end
 
     Map.take(location, location_fields(hit))

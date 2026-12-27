@@ -255,6 +255,11 @@ can't, stays optional, and never writes a cookie or storage.
   those. Hand marks and the rollup rebuild run under the retention lock
   (`Retention.with_lock/2`). Custom reasons reach `DailyBot` through
   `Bots.reason/1`'s rule (varchar(20)), capped per site and day.
+- **The hosting bit (`datacenter`, 32) comes from host config only**
+  (`Hosting.hosting?/1`: `hosting_asns`, `hosting_asn?`, and the resolver's
+  `:hosting` only with `hosting_from_resolver`). Its exclude switch defaults
+  on, like the others, because rollups apply only when every bit is excluded;
+  with nothing configured no row carries it.
 - **A speculative prefetch is a bot, never the visitor.** `bot: "prefetch"`
   forces `is_bot`, ignores `track_bots?`, and hashes the visitor on its own
   input, so Chrome's prerender from a person's own browser neither starts nor

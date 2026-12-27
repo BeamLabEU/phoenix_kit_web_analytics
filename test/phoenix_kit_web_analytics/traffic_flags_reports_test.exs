@@ -48,7 +48,7 @@ defmodule PhoenixKitWebAnalytics.TrafficFlagsReportsTest do
       Retention.rollup_pending_days()
       filter = Reports.filter(period: "7d")
 
-      assert filter.excluded_flags == 7
+      assert filter.excluded_flags == 39
       assert RollupReader.plan(filter).dates != nil
       assert pageviews(filter) == 4 * 2
 
@@ -77,7 +77,7 @@ defmodule PhoenixKitWebAnalytics.TrafficFlagsReportsTest do
       enable_tracking(%{"web_analytics_exclude_admin" => "false"})
       filter = Reports.filter(period: "7d")
 
-      assert filter.excluded_flags == 5
+      assert filter.excluded_flags == 37
       assert RollupReader.plan(filter).dates == nil
       # clean + admin-only; "both" still carries the internal bit.
       assert pageviews(filter) == 4 * 2 * 2
