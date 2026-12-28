@@ -10,12 +10,16 @@ defmodule PhoenixKitWebAnalytics.Retention do
      rows — page views, visitors, sessions, bounces, and total session
      seconds, per site — with the breakdowns in `DailyDim` and the day's
      automated traffic, per rule and bot name, in `DailyBot`.
-  2. **Prunes** raw events older than `web_analytics_retention_days`
-     (365 by default; `0` disables pruning), in batches, and only for days that
-     were rolled up first.
+  2. **Prunes**, only when an operator switched automatic deletion on
+     (`web_analytics_auto_prune`, off by default on every install): raw
+     events older than `web_analytics_retention_days` (365; `0` keeps them),
+     in batches and only for days that were rolled up first, visitor profiles
+     not seen for as long, and recordings older than
+     `web_analytics_recording_retention_days` (30; `0` keeps them).
 
-  So the long-range trend line is permanent while the raw rows behind it are
-  not. What is lost at the retention horizon is the ability to break an old day
+  With automatic deletion off, the hourly pass deletes nothing: raw rows stay
+  until someone deletes them ("Roll up & prune now", or switching the setting
+  on). The long-range trend line is permanent either way. What is lost at the retention horizon is the ability to break an old day
   down by page or referrer — see `PhoenixKitWebAnalytics.Reports` for how
   reports handle the boundary.
 
@@ -23,16 +27,20 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
   Progress is a single date — "every day up to and including this one is
   rolled up" — kept in the `web_analytics_rolled_through` setting. Each pass
-  walks forward from it (at most #{60} days at a time, so a first run against a
-  large backlog spreads over several hours), and advances it only past days
-  whose rollup committed. Prune never deletes past the watermark, and does
+  walks forward from it — at most #{60} days, and no new day once it has spent
+  ten minutes (`rollup_budget_ms`), so a first run against a large backlog
+  spreads over several hours — and advances it only past days whose rollup
+  committed, stopping at the first that fails. It is saved as the walk goes,
+  so a pass cut off part way keeps the days it finished. Prune never deletes past the watermark, and does
   nothing at all if the watermark can't be read: a database hiccup must cost
   an hour of compaction, never a day of history.
 
-  A day is re-rolled by the passes in the first #{3} hours after it ends. A
+  A day is re-rolled by the passes in the first #{5} hours after it ends. A
   hit that was being written as midnight passed lands in "yesterday" after
-  that day's first rollup; a re-roll picks it up, and replacing the day whole
-  makes it idempotent. After that the day is final — re-rolling it every hour
+  that day's first rollup, and a visit of the day's last hours made only of
+  client-script pages gets its no-JavaScript verdict up to four hours after
+  it started (`PhoenixKitWebAnalytics.BotSignals`); a re-roll picks both up,
+  and replacing the day whole makes it idempotent. After that the day is final — re-rolling it every hour
   would re-read a whole day of raw events 24 times for nothing.
 
   Each breakdown keeps at most #{5_000} values per day (the most visited), so a
@@ -50,8 +58,10 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
   The first run is deliberately a couple of minutes after boot: a host restart
   should not spend its first seconds deleting rows while it is also serving the
-  post-deploy traffic spike. Runs are skipped entirely while the module is
-  disabled.
+  post-deploy traffic spike. While tracking is off a pass runs only when
+  automatic deletion is on: the operator asked for data past those ages to
+  go, and stopping collection doesn't take that back. Its rollup runs too, or
+  pruning would stall at the watermark.
   """
 
   use GenServer
@@ -61,6 +71,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   import Ecto.Query
 
   alias PhoenixKit.Settings
+  alias PhoenixKit.Settings.Setting
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Dimensions
   alias PhoenixKitWebAnalytics.Schemas.DailyBot
@@ -76,7 +87,9 @@ defmodule PhoenixKitWebAnalytics.Retention do
   @delete_batch 5_000
   @max_delete_batches 200
   @reroll_days 2
-  @settle_seconds 3 * 3600
+  # Past the latest no-JavaScript verdict on a day's last visits: two hours
+  # to report, a two-hour window, and a pass that may run up to an hour late.
+  @settle_seconds 5 * 3600
   @max_dim_rows 5_000
   @backfill_batch 5_000
   @max_backfill_batches 100
@@ -84,6 +97,9 @@ defmodule PhoenixKitWebAnalytics.Retention do
   @stat_fields ~w(pageviews visitors events exits engaged_ms_sum engaged_count scroll_sum
                   scroll_count duration_ms_sum duration_count)a
   @watermark_key "web_analytics_rolled_through"
+  @rollup_timeout :timer.minutes(10)
+  @rollup_budget_ms :timer.minutes(10)
+  @rollup_checkpoint_ms :timer.seconds(30)
 
   @doc false
   def start_link(opts \\ []) do
@@ -96,32 +112,91 @@ defmodule PhoenixKitWebAnalytics.Retention do
   Returns `%{rolled_up: days, pruned: rows}`. Used by the admin settings page's
   "Run now" action and by tests, which need the work to happen on the sandbox
   connection.
+
+  Prunes by the configured ages whether or not automatic deletion is on —
+  it is what a person clicked. `prune: false` only rolls up and backfills
+  (the hourly pass while automatic deletion is off).
   """
-  @spec run() :: %{rolled_up: non_neg_integer(), pruned: non_neg_integer()}
-  def run do
+  @spec run(keyword()) :: %{rolled_up: non_neg_integer(), pruned: non_neg_integer()}
+  def run(opts \\ []) do
+    prune? = Keyword.get(opts, :prune, true)
+
     # One pass at a time across every node: "Run now" and each node's hourly
     # timer would otherwise re-aggregate the same days side by side. The lock
     # is session-level, so it's taken and released on one checked-out
     # connection; a pass that finds it held skips rather than queueing.
-    repo().checkout(fn ->
-      if try_lock() do
-        try do
-          backfill_session_starts()
-          PhoenixKitWebAnalytics.BotSignals.judge_no_js()
-          PhoenixKitWebAnalytics.Recordings.prune()
-          PhoenixKitWebAnalytics.Profiles.prune()
-          %{rolled_up: rollup_pending_days(), pruned: prune_old_events()}
-        after
-          # Reports (and the cached watermark) re-read what this pass changed
-          # — even when a step failed after others had already changed it.
-          PhoenixKitWebAnalytics.ReportCache.clear()
-          unlock()
-        end
-      else
-        Logger.info("[WebAnalytics] retention pass skipped: another pass is running")
-        %{rolled_up: 0, pruned: 0}
+    #
+    # The checkout carries the pass's deadline: on a checked-out connection
+    # the pool times the whole checkout, not each query, so the repo's default
+    # 15 s here would cut every pass that has a slow day in it.
+    repo().checkout(fn -> locked_pass(prune?) end, pass_options())
+  end
+
+  @doc false
+  # How long one pass may hold its connection: the hour between passes (the
+  # next one skips while this one holds the lock), or `rollup_timeout` when
+  # that is set longer.
+  @spec pass_options() :: [timeout: pos_integer()]
+  def pass_options, do: [timeout: max(@interval_ms, Keyword.fetch!(slow(), :timeout))]
+
+  defp locked_pass(prune?) do
+    if try_lock() do
+      try do
+        with_statement_timeout(fn ->
+          # Each step on its own: one that fails (a day's rollup cut off, a
+          # prune's lock wait) costs its own work this hour, not every step
+          # after it.
+          step(:backfill_session_starts, &backfill_session_starts/0)
+          step(:judge_no_js, fn -> PhoenixKitWebAnalytics.BotSignals.judge_no_js() end)
+          if prune?, do: step(:prune_recordings, &PhoenixKitWebAnalytics.Recordings.prune/0)
+          if prune?, do: step(:prune_profiles, &PhoenixKitWebAnalytics.Profiles.prune/0)
+          rolled_up = step(:rollup_pending_days, fn -> rollup_pending_days() end)
+          pruned = if prune?, do: step(:prune_old_events, &prune_old_events/0), else: 0
+          %{rolled_up: count_or_zero(rolled_up), pruned: count_or_zero(pruned)}
+        end)
+      after
+        # Reports (and the cached watermark) re-read what this pass changed
+        # — even when a step failed after others had already changed it.
+        PhoenixKitWebAnalytics.ReportCache.clear()
+        # On a connection the checkout deadline (or the network) killed, the
+        # unlock fails too; it must not replace the error that ended the pass.
+        # A session advisory lock dies with its connection, so nothing leaks.
+        quietly("advisory unlock", &unlock/0)
       end
-    end)
+    else
+      Logger.info("[WebAnalytics] retention pass skipped: another pass is running")
+      %{rolled_up: 0, pruned: 0}
+    end
+  end
+
+  # Runs one step of the pass. A step that raises, throws or exits is logged
+  # by name and answers 0, and the pass goes on: when the connection itself
+  # died, each later step fails the same way and logs, and the pass ends.
+  defp step(name, fun) do
+    test_hook({:step, name})
+    fun.()
+  rescue
+    error ->
+      Logger.warning("[WebAnalytics] retention: #{name} failed: #{Exception.message(error)}")
+      0
+  catch
+    kind, reason ->
+      Logger.warning("[WebAnalytics] retention: #{name} failed: #{inspect({kind, reason})}")
+      0
+  end
+
+  defp count_or_zero(count) when is_integer(count), do: count
+  defp count_or_zero(_other), do: 0
+
+  # A test seam, unset outside tests: `config :phoenix_kit_web_analytics,
+  # :retention_test_hook` set to a one-argument function, called with
+  # `{:step, name}` before each step of a pass and `{:day, date}` before each
+  # day of the forward roll, so a test can make either fail part way.
+  defp test_hook(event) do
+    case Application.get_env(:phoenix_kit_web_analytics, :retention_test_hook) do
+      hook when is_function(hook, 1) -> hook.(event)
+      _ -> :ok
+    end
   end
 
   @doc "Asks the running process to do a pass. Returns immediately."
@@ -155,9 +230,14 @@ defmodule PhoenixKitWebAnalytics.Retention do
   Rolls up the completed days past the watermark, and re-rolls the last
   #{@reroll_days}.
 
-  Returns the number of newly rolled-up days that had traffic. At most
-  #{@max_days_per_run} days are handled per pass. Stops at the first day whose
-  rollup fails, so the watermark never skips a day.
+  Returns the number of newly rolled-up days that had traffic and whose
+  progress was saved. At most #{@max_days_per_run} days are handled per pass,
+  and no new day is started once the pass has spent its time budget
+  (`rollup_budget_ms`, default 10 minutes; the first day always runs); the
+  rest roll next pass. Stops at the first day whose rollup fails, so the
+  watermark never skips a day. The watermark is saved as the roll goes (see
+  `rollup_checkpoint_ms`), so a pass cut off part way keeps the days it
+  finished.
   """
   @spec rollup_pending_days(DateTime.t()) :: non_neg_integer()
   def rollup_pending_days(now \\ DateTime.utc_now()) do
@@ -170,6 +250,8 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
       {:ok, first} ->
         last = Enum.min([Date.add(first, @max_days_per_run - 1), yesterday], Date)
+        # Days the budget leaves un-rolled are past `first`, so reroll_recent
+        # skips them too: they are new days for the next pass, not re-rolls.
         count = roll_forward(Date.range(first, last))
         reroll_recent(yesterday, first, now)
         count
@@ -185,7 +267,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   """
   @spec rolled_through() :: {:ok, Date.t() | nil} | :error
   def rolled_through do
-    case Settings.get_setting(@watermark_key, nil) do
+    case read_setting!(@watermark_key) do
       nil -> {:ok, nil}
       value -> {:ok, parse_date(value)}
     end
@@ -220,7 +302,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: not e.is_bot and e.traffic_flags == 0
       )
 
-    totals = day |> Dimensions.totals() |> repo().all() |> Map.new(&{&1.site, &1})
+    totals = day |> Dimensions.totals() |> repo().all(slow()) |> Map.new(&{&1.site, &1})
 
     sites = sites_with_events(from, to)
     emptied = Enum.reject(sites, &Map.has_key?(totals, &1))
@@ -248,7 +330,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
       Enum.flat_map(Dimensions.names(), fn dimension ->
         day
         |> Dimensions.aggregate(dimension, limit: @max_dim_rows)
-        |> repo().all()
+        |> repo().all(slow())
         |> Enum.reject(&(is_nil(&1.value) or (&1.hits == 0 and &1.exits == 0)))
         |> Enum.map(&dim_row(&1, date, dimension, now))
       end)
@@ -259,19 +341,22 @@ defmodule PhoenixKitWebAnalytics.Retention do
     # failure can't leave it looking rolled up while its raw rows become
     # eligible for pruning.
     result =
-      repo().transaction(fn ->
-        Enum.each(stats, &upsert_or_rollback/1)
+      repo().transaction(
+        fn ->
+          Enum.each(stats, &upsert_or_rollback/1)
 
-        drop_stats(date, emptied)
+          drop_stats(date, emptied)
 
-        # As with the totals, replace only sites whose raw events remain.
-        # A pruned site's breakdowns cannot be reconstructed.
-        from(d in DailyDim, where: d.date == ^date and d.site in ^sites) |> repo().delete_all()
+          # As with the totals, replace only sites whose raw events remain.
+          # A pruned site's breakdowns cannot be reconstructed.
+          from(d in DailyDim, where: d.date == ^date and d.site in ^sites) |> repo().delete_all()
 
-        insert_chunked(DailyDim, dims)
+          insert_chunked(DailyDim, dims)
 
-        replace_bots(date, sites, bots)
-      end)
+          replace_bots(date, sites, bots)
+        end,
+        slow()
+      )
 
     case result do
       {:ok, _} ->
@@ -296,7 +381,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
       distinct: true,
       select: fragment("COALESCE(?, '')", e.site)
     )
-    |> repo().all()
+    |> repo().all(slow())
   end
 
   defp drop_stats(_date, []), do: :ok
@@ -330,7 +415,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: e.traffic_flags == 0
       )
 
-    (repo().all(Dimensions.bots(day)) ++ repo().all(Dimensions.bots_total(day)))
+    (repo().all(Dimensions.bots(day), slow()) ++ repo().all(Dimensions.bots_total(day), slow()))
     |> Enum.map(&bot_row(&1, date, now))
   end
 
@@ -353,6 +438,21 @@ defmodule PhoenixKitWebAnalytics.Retention do
     |> Map.new(fn {key, value} -> {key, to_integer_if_decimal(value)} end)
   end
 
+  # One day's rollup reads the whole day of raw events: a bot-spike day can take
+  # minutes, far past the repo's default 15 s, and a day that always times out
+  # would stop the watermark there for good. `config :phoenix_kit_web_analytics,
+  # rollup_timeout:` (ms, default 10 minutes). It bounds each statement: a day
+  # rolled up on its own (`rollup_day/2`) through the per-call `:timeout`, and
+  # inside a pass through the session's `statement_timeout`
+  # (`with_statement_timeout/1`); the checkout's deadline (`pass_options/0`)
+  # bounds the pass as a whole.
+  defp slow do
+    case Application.get_env(:phoenix_kit_web_analytics, :rollup_timeout, @rollup_timeout) do
+      ms when is_integer(ms) and ms > 0 -> [timeout: ms]
+      _ -> [timeout: @rollup_timeout]
+    end
+  end
+
   defp to_integer_if_decimal(%Decimal{} = value), do: Decimal.to_integer(Decimal.round(value))
   defp to_integer_if_decimal(value), do: value
 
@@ -370,7 +470,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   """
   @spec backfill_session_starts() :: non_neg_integer()
   def backfill_session_starts do
-    case Settings.get_setting(@backfill_key, nil) do
+    case read_setting!(@backfill_key) do
       "done" ->
         0
 
@@ -446,16 +546,28 @@ defmodule PhoenixKitWebAnalytics.Retention do
 
   # ── internals ─────────────────────────────────────────────────────────────
 
-  defp maybe_run do
-    if Config.enabled?() do
-      result = run()
+  @doc false
+  # What the hourly timer runs. Automatic deletion on: the whole pass, also
+  # while tracking is off (its rollup too, so pruning doesn't stall at the
+  # watermark). Off: while tracking is on, the rollup without any delete;
+  # while it is off, nothing. Returns `nil` when nothing ran.
+  @spec scheduled_pass() :: %{rolled_up: non_neg_integer(), pruned: non_neg_integer()} | nil
+  def scheduled_pass do
+    cond do
+      Config.auto_prune?() -> run(prune: true)
+      Config.enabled?() -> run(prune: false)
+      true -> nil
+    end
+  end
 
-      if result.rolled_up > 0 or result.pruned > 0 do
-        Logger.info(
-          "[WebAnalytics] retention: rolled up #{result.rolled_up} day(s), " <>
-            "pruned #{result.pruned} event(s)"
-        )
-      end
+  defp maybe_run do
+    result = scheduled_pass()
+
+    if result && (result.rolled_up > 0 or result.pruned > 0) do
+      Logger.info(
+        "[WebAnalytics] retention: rolled up #{result.rolled_up} day(s), " <>
+          "pruned #{result.pruned} event(s)"
+      )
     end
 
     :ok
@@ -484,6 +596,57 @@ defmodule PhoenixKitWebAnalytics.Retention do
     repo().query!("SELECT pg_advisory_unlock(hashtext($1))", [@lock_key])
   end
 
+  @doc false
+  # Runs `fun` with the session's `statement_timeout` set to `rollup_timeout`,
+  # so each statement of a pass is bounded by it (inside the pass's checkout
+  # the per-call `:timeout` options are not enforced; only the checkout's
+  # deadline is). The previous value is read first and put back afterwards,
+  # quietly, so a failed restore never masks the pass's own error.
+  @spec with_statement_timeout((-> result)) :: result when result: term()
+  def with_statement_timeout(fun) do
+    previous = set_statement_timeout(Keyword.fetch!(slow(), :timeout))
+
+    try do
+      fun.()
+    after
+      if previous, do: quietly("statement_timeout restore", fn -> put_timeout(previous) end)
+    end
+  end
+
+  defp set_statement_timeout(ms) do
+    %{rows: [[previous]]} = repo().query!("SHOW statement_timeout", [])
+    put_timeout("#{ms}ms")
+    previous
+  rescue
+    error ->
+      Logger.warning(
+        "[WebAnalytics] retention: could not set statement_timeout: #{Exception.message(error)}"
+      )
+
+      nil
+  end
+
+  defp put_timeout(value) do
+    repo().query!("SELECT set_config('statement_timeout', $1, false)", [value])
+  end
+
+  @doc false
+  # Runs a cleanup step that must not raise or exit: a failure is logged and
+  # `:ok` returned, so whatever error is already unwinding keeps its place.
+  @spec quietly(String.t(), (-> term())) :: :ok
+  def quietly(label, fun) do
+    fun.()
+    :ok
+  rescue
+    error ->
+      Logger.warning("[WebAnalytics] retention: #{label} failed: #{Exception.message(error)}")
+      :ok
+  catch
+    kind, reason ->
+      Logger.warning("[WebAnalytics] retention: #{label} failed: #{inspect({kind, reason})}")
+      :ok
+  end
+
   # The first day after the watermark — or, before anything was rolled up,
   # the day of the oldest event (an indexed MIN). nil when there's nothing to
   # do.
@@ -507,24 +670,93 @@ defmodule PhoenixKitWebAnalytics.Retention do
     end
   end
 
-  # The watermark moves once, to the last day that rolled up — not once per
-  # day: every core setting write is a permanent `setting.changed` activity
-  # entry, and a catch-up over a long backlog would write one per day. Days
-  # past a failure stay un-rolled (the watermark stops before them), and a
-  # pass that dies half way simply rolls the same days again — a roll-up is
-  # idempotent.
+  # Rolls the days in order, stopping at the first failure (the watermark
+  # never skips a day) or once the time budget is spent. Progress is saved
+  # as it goes, so a pass cut off part way — its connection killed, its
+  # deadline reached — keeps the days it finished instead of rolling them all
+  # again next hour, and losing them again where it is cut off at the same
+  # day each time. Saved at most every `rollup_checkpoint_ms` (and at the
+  # end), not after every day: every core setting write is a permanent
+  # `setting.changed` activity entry, and a catch-up over a long backlog
+  # would write one per day. A pass that dies between saves rolls those days
+  # again — a roll-up is idempotent.
+  #
+  # The count is of days with traffic whose progress was saved: a failed save
+  # stops the roll, and the days since the last save don't count.
   defp roll_forward(dates) do
-    {count, last_rolled} =
-      Enum.reduce_while(dates, {0, nil}, fn date, {count, _last} = acc ->
-        case roll_unless_pruning(date) do
-          :kept -> {:cont, {count, date}}
-          :ok -> {:cont, {if(day_has_rows?(date), do: count + 1, else: count), date}}
-          _ -> {:halt, acc}
-        end
-      end)
+    started = now_ms()
+    acc = %{rolled: 0, saved: 0, unsaved: 0, pending: nil, saved_at: started, started: started}
 
-    # The tuple's last date is the one before a failure when it halted.
-    if last_rolled && advance_watermark(last_rolled) != :ok, do: 0, else: count
+    result = Enum.reduce_while(dates, acc, &roll_next/2)
+
+    case save(result) do
+      {:ok, acc} -> acc.saved
+      {:error, acc} -> acc.saved
+    end
+  end
+
+  defp roll_next(date, acc) do
+    if acc.rolled > 0 and over_budget?(acc.started) do
+      {:halt, acc}
+    else
+      test_hook({:day, date})
+      acc = %{acc | rolled: acc.rolled + 1}
+
+      case roll_unless_pruning(date) do
+        :kept -> checkpoint(%{acc | pending: date})
+        :ok -> checkpoint(%{acc | pending: date, unsaved: acc.unsaved + rows(date)})
+        _ -> {:halt, acc}
+      end
+    end
+  end
+
+  defp rows(date), do: if(day_has_rows?(date), do: 1, else: 0)
+
+  defp checkpoint(acc) do
+    if now_ms() - acc.saved_at >= checkpoint_ms() do
+      case save(acc) do
+        {:ok, acc} -> {:cont, acc}
+        {:error, acc} -> {:halt, acc}
+      end
+    else
+      {:cont, acc}
+    end
+  end
+
+  # Writes the pending day as the watermark. A write that fails leaves the
+  # watermark where it was, so its days don't count; the roll stops there.
+  defp save(%{pending: nil} = acc), do: {:ok, acc}
+
+  defp save(acc) do
+    case advance_watermark(acc.pending) do
+      :ok ->
+        {:ok,
+         %{acc | saved: acc.saved + acc.unsaved, unsaved: 0, pending: nil, saved_at: now_ms()}}
+
+      _error ->
+        {:error, %{acc | unsaved: 0, pending: nil}}
+    end
+  end
+
+  defp over_budget?(started), do: now_ms() - started >= budget_ms()
+
+  defp now_ms, do: System.monotonic_time(:millisecond)
+
+  # How long the forward roll may keep starting new days (ms; default 10
+  # minutes): `config :phoenix_kit_web_analytics, rollup_budget_ms:`. 0 rolls
+  # one day a pass. The day under way when it runs out is finished.
+  defp budget_ms, do: non_neg_env(:rollup_budget_ms, @rollup_budget_ms)
+
+  # How often the forward roll saves the watermark (ms; default 30 s):
+  # `config :phoenix_kit_web_analytics, rollup_checkpoint_ms:`. 0 saves
+  # after every day.
+  defp checkpoint_ms, do: non_neg_env(:rollup_checkpoint_ms, @rollup_checkpoint_ms)
+
+  defp non_neg_env(key, default) do
+    case Application.get_env(:phoenix_kit_web_analytics, key, default) do
+      ms when is_integer(ms) and ms >= 0 -> ms
+      _ -> default
+    end
   end
 
   # A day already rolled up is kept as it is when its raw events can't be
@@ -564,11 +796,11 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: not e.is_bot and e.traffic_flags == 0
       )
       |> Dimensions.totals()
-      |> repo().all()
+      |> repo().all(slow())
       |> Map.new(&{&1.site, &1})
 
     from(s in DailyStat, where: s.date == ^date)
-    |> repo().all()
+    |> repo().all(slow())
     |> Enum.any?(fn stored ->
       remaining = Map.get(raw, stored.site, %{})
       Enum.any?(@compared, &(Map.get(remaining, &1, 0) < Map.fetch!(stored, &1)))
@@ -631,7 +863,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         seconds: sum(s.seconds)
       }
     )
-    |> repo().all()
+    |> repo().all(slow())
     |> Map.new(fn row ->
       {row.site, %{sessions: row.sessions, bounces: row.bounces, seconds: to_number(row.seconds)}}
     end)
@@ -737,4 +969,12 @@ defmodule PhoenixKitWebAnalytics.Retention do
   defp to_number(value) when is_number(value), do: value
 
   defp repo, do: PhoenixKit.RepoHelper.repo()
+
+  # The row itself, read so a failure raises: core's get_setting/2 answers
+  # nil for an unreadable store too, which here would read as "nothing rolled
+  # up yet" (or "backfill not started") and send the pass back to the oldest
+  # day.
+  defp read_setting!(key) do
+    repo().one(from(s in Setting, where: s.key == ^key, select: s.value))
+  end
 end

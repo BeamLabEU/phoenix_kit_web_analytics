@@ -12,9 +12,9 @@ defmodule PhoenixKitWebAnalytics.CorePinConformanceTest do
   repo's own test run would notice.
 
   The requirement is `>= 3.13.0 and < 4.0.0`: the floor is the core this
-  module is built and tested against, and the first with the console agent
-  (`PhoenixKit.ConsoleAgent.Items`, whose `:report` kind `console_items/0`
-  declares unconditionally). It also calls `Scope.held_roles/1`,
+  module is built and tested against. (The console's site side, whose `:report`
+  kind `console_items/0` declares, is the `phoenix_kit_console` package now, no
+  core floor.) It also calls `Scope.held_roles/1`,
   `PhoenixKit.Admin.Events.subscribe_to_sessions/0` and
   `subscribe_to_users/0` directly, which need 3.5.0 or later. The
   ceiling is open through every core 3.x.

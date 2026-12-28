@@ -465,7 +465,7 @@ defmodule PhoenixKitWebAnalytics.ConsentCollectionTest do
         query_params: %{"gclid" => "click-abc", "fbclid" => "fb-abc", "utm_source" => "spring"},
         location: %{country_code: "EE", region: "Harjumaa", city: "Tallinn"},
         session_anchor: opened,
-        metadata: %{"lv" => true}
+        metadata: %{"lv" => true, "js" => true}
       }
 
       # The same hit from a visitor who agreed, a minute earlier: what the

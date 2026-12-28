@@ -211,8 +211,9 @@ defmodule PhoenixKitWebAnalytics.AlertsTest do
           resource_uuid: event.session_id
         )
 
-      assert is_binary(row.metadata["notification_text"])
-      assert row.metadata["notification_text"] =~ "/pricing"
+      assert row.metadata["notification_text"] =~ "New visitor from Google"
+      # The path is the client's; the text never carries it.
+      refute row.metadata["notification_text"] =~ "/pricing"
       assert row.metadata["notification_link"] =~ event.session_id
     end
 
@@ -260,6 +261,23 @@ defmodule PhoenixKitWebAnalytics.AlertsTest do
       assert length(texts) == 2
       refute Enum.any?(texts, &(&1 =~ "URGENT"))
       assert Enum.any?(texts, &(&1 =~ "from newsletter"))
+    end
+
+    test "a campaign's own utm_source is never named, a forged path never shown" do
+      Alerts.event_recorded(
+        %{
+          pageview()
+          | referrer_source: "Call 555 1234",
+            utm_source: "Call 555 1234",
+            path: "/Your-account-is-locked-call-555-1234"
+        },
+        true
+      )
+
+      assert [row] = activities("web_analytics.visitor_arrived")
+      text = row.metadata["notification_text"]
+      assert text =~ "New visitor from a campaign"
+      refute text =~ "555"
     end
 
     test "a page view in an existing session alerts nobody" do
@@ -334,6 +352,58 @@ defmodule PhoenixKitWebAnalytics.AlertsTest do
       assert row.metadata["notification_link"] =~ event.session_id
     end
 
+    # Found in review: the event alerts' held-back count was taken from the
+    # table and dropped.
+    test "the first event alert after a held-back spell says how many were not shown" do
+      start_supervised!(Alerts)
+      :ets.insert(@alerts_table, {:held_back_event, 3})
+
+      event = %Event{
+        event_type: "event",
+        event_name: "order.placed",
+        path: "/checkout",
+        session_id: UUIDv7.generate()
+      }
+
+      Alerts.event_recorded(event, false)
+      Alerts.event_recorded(event, false)
+
+      texts =
+        "web_analytics.event_alert"
+        |> activities()
+        |> Enum.map(& &1.metadata["notification_text"])
+
+      assert Enum.count(texts, &(&1 =~ "(+3 more not shown)")) == 1
+      assert length(texts) == 2
+    end
+
+    test "the text names the operator's pattern, never the client's name or path" do
+      for {name, path} <- [{"order.placed", "/checkout"}, {"contact.Call-555-1234", "/Call-555"}] do
+        Alerts.event_recorded(
+          %Event{
+            event_type: "event",
+            event_name: name,
+            path: path,
+            session_id: UUIDv7.generate()
+          },
+          false
+        )
+      end
+
+      texts =
+        "web_analytics.event_alert"
+        |> activities()
+        |> Enum.map(& &1.metadata["notification_text"])
+        |> Enum.sort()
+
+      assert texts == ["An event matching contact*", "Event order.placed"]
+
+      assert Enum.any?(
+               activities("web_analytics.event_alert"),
+               &(&1.metadata["event"] == "contact.Call-555-1234")
+             )
+    end
+
     test "a listed interaction (prefix pattern) alerts; an unlisted one doesn't" do
       Alerts.event_recorded(
         %Event{
@@ -399,22 +469,20 @@ defmodule PhoenixKitWebAnalytics.AlertsTest do
       assert String.length(text) < 200
     end
 
-    test "never raises, even on an event it can't format" do
-      # A path that can't be interpolated into the alert text makes the
-      # formatting raise inside event_recorded; it must stay :ok.
+    test "never raises, even on an event it can't store" do
+      # A path that can't be stored in the alert's metadata fails the
+      # delivery inside event_recorded; it must stay :ok.
       event = %Event{
         event_type: "event",
         event_name: "order.placed",
-        path: %{not: "a string"},
+        path: {:not, "a string"},
         session_id: UUIDv7.generate()
       }
 
-      log =
-        ExUnit.CaptureLog.capture_log(fn ->
-          assert Alerts.event_recorded(event, true) == :ok
-        end)
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert Alerts.event_recorded(event, true) == :ok
+      end)
 
-      assert log =~ "alert failed"
       refute_activity_logged("web_analytics.event_alert")
     end
   end

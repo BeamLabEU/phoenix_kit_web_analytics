@@ -105,11 +105,13 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         <input :if={@from && @period != "all"} type="hidden" name="from" value={@from} />
         <input :if={@to && @period != "all"} type="hidden" name="to" value={@to} />
       <% end %>
+      <%!-- Shown while a site is chosen too, even when the period has only
+           one: a filter that is on stays visible and can be cleared. --%>
       <.select
-        :if={length(@sites) > 1}
+        :if={length(@sites) > 1 or @site not in [nil, ""]}
         name="site"
         value={@site || ""}
-        options={[{gettext("All sites"), ""} | Enum.map(@sites, &{&1, &1})]}
+        options={[{gettext("All sites"), ""} | Enum.map(site_options(@sites, @site), &{&1, &1})]}
         class="select-sm w-auto"
         aria-label={gettext("Site")}
       />
@@ -166,6 +168,9 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
     </form>
     """
   end
+
+  defp site_options(sites, site) when site in [nil, ""], do: sites
+  defp site_options(sites, site), do: if(site in sites, do: sites, else: [site | sites])
 
   @doc """
   "N online" — people on the site now — linking to the Right now page.
@@ -348,7 +353,10 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   its bar. Only every few buckets are labelled (at most about seven), which
   keeps a month of days readable on a phone. Hovering anywhere over a
   column, an empty day included, shows its exact date and count at once (a
-  CSS hover, no JavaScript).
+  CSS hover, no JavaScript). Each column is also a list item named with its
+  date and count, and a day with traffic is a Tab stop that shows its figure
+  on keyboard focus, so a keyboard and a screen reader reach the same
+  figures; the axis labels are hidden from screen readers.
 
   Not core's `bar_chart`: its per-bar SVG `<title>` shows only after the
   browser's tooltip delay and only over a bar, never over an empty day.
@@ -396,12 +404,15 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
     <div
       :if={@series != [] and Enum.any?(@data, &(&1.value not in [0, nil]))}
       id={@id}
-      role="img"
-      aria-label={gettext("Page views over time")}
+      role="group"
+      aria-label={chart_label(@metric)}
     >
       <div class="flex gap-2">
         <%!-- The vertical axis: round figures from 0 to the top of the scale. --%>
-        <div class="relative h-40 w-10 shrink-0 text-[11px] text-base-content/50 tabular-nums">
+        <div
+          class="relative h-40 w-10 shrink-0 text-[11px] text-base-content/50 tabular-nums"
+          aria-hidden="true"
+        >
           <span
             :for={tick <- @y_ticks}
             class="absolute right-0 -translate-y-1/2 leading-none"
@@ -421,17 +432,29 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           >
           </div>
           <%!-- One column per bucket, the whole height, so hovering anywhere above a day
-               (even an empty one) shows its figure at once. --%>
-          <div class="absolute inset-0 flex items-end">
+               (even an empty one) shows its figure at once; a tap does on a touch
+               screen. Keyboard focus shows it too (`focus-visible`, so a column
+               clicked earlier keeps no second tooltip open beside the hovered
+               one); empty days are skipped by Tab, so
+               a long period is not a hundred stops. Every column is named with
+               its date and count for a screen reader. --%>
+          <div class="absolute inset-0 flex items-end" role="list">
             <div
               :for={point <- @data}
-              class="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px hover:bg-base-200/60"
+              role="listitem"
+              tabindex={if point.value not in [0, nil], do: "0"}
+              aria-label={"#{point.label}: #{format_number(point.value || 0)} #{metric_label(@metric, point.value || 0)}"}
+              data-chart-point
+              class="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px outline-none hover:bg-base-200/60 focus-visible:bg-base-200/60 focus-visible:ring-2 focus-visible:ring-primary/60"
             >
               <div
-                class="relative w-full max-w-12 rounded-t bg-primary/70 transition-colors group-hover:bg-primary"
+                class="relative w-full max-w-12 rounded-t bg-primary/70 transition-colors group-hover:bg-primary group-focus-visible:bg-primary"
                 style={"height: #{bar_percent(point.value, @y_top)}%"}
               >
-                <div class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral px-2 py-1 text-xs text-neutral-content shadow group-hover:block">
+                <div
+                  aria-hidden="true"
+                  class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral px-2 py-1 text-xs text-neutral-content shadow group-hover:block group-focus-visible:block"
+                >
                   <div class="text-neutral-content/70">{point.label}</div>
                   <div class="font-semibold tabular-nums">
                     {format_number(point.value || 0)} {metric_label(@metric, point.value || 0)}
@@ -442,7 +465,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           </div>
         </div>
       </div>
-      <div class="mt-1 flex pl-12 text-[11px] text-base-content/50 tabular-nums">
+      <div class="mt-1 flex pl-12 text-[11px] text-base-content/50 tabular-nums" aria-hidden="true">
         <span
           :for={tick <- @ticks}
           class="overflow-visible whitespace-nowrap text-center"
@@ -489,6 +512,9 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
     do: Float.round(value / top * 100, 2)
 
   defp bar_percent(_value, _top), do: 0
+
+  defp chart_label(:visitors), do: gettext("Visitors over time")
+  defp chart_label(_metric), do: gettext("Page views over time")
 
   defp metric_label(:visitors, n), do: ngettext("visitor", "visitors", plural_count(n))
   defp metric_label(_metric, n), do: ngettext("page view", "page views", plural_count(n))
@@ -1126,6 +1152,10 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   attr :id, :string, required: true
   attr :automated, :map, required: true
 
+  attr :note, :string,
+    default: nil,
+    doc: "a line under the heading, e.g. that a page's other filters do not apply"
+
   def automated_card(assigns) do
     ~H"""
     <div id={@id} class="min-w-0 rounded-xl border border-base-300 bg-base-100">
@@ -1155,6 +1185,14 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           {ngettext("%{count} visit", "%{count} visits", @automated.visits)}
         </span>
       </div>
+
+      <p
+        :if={@note}
+        id={"#{@id}-note"}
+        class="border-b border-base-200 px-4 py-2 text-xs text-base-content/60"
+      >
+        {@note}
+      </p>
 
       <p
         :if={not @automated.track_bots?}

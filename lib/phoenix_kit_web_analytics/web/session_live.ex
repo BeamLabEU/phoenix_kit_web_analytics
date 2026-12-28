@@ -124,7 +124,8 @@ defmodule PhoenixKitWebAnalytics.Web.SessionLive do
   defp bot_reason("rate"), do: gettext("Yes — pages faster than a person reads")
 
   defp bot_reason("no_js"),
-    do: gettext("Yes — its LiveView pages never connected (no JavaScript)")
+    do:
+      gettext("Yes — its pages never ran JavaScript (no live connection or client-script report)")
 
   defp bot_reason("prefetch"),
     do: gettext("Yes — a browser's speculative prefetch, not a visitor")

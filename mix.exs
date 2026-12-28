@@ -104,7 +104,19 @@ defmodule PhoenixKitWebAnalytics.MixProject do
 
       # HTML parser for Phoenix.LiveViewTest in LiveView smoke tests
       {:lazy_html, ">= 0.1.0", only: :test}
-    ]
+    ] ++ console_test_dep()
+  end
+
+  # The reader of `console_items/0` (the console's site side) is the
+  # phoenix_kit_console package, which is no dependency of this module: the
+  # host adds it. Its tests run against a local checkout only, as a test-only
+  # dep: PHOENIX_KIT_CONSOLE_PATH=../phoenix_kit_console (unset, those tests are
+  # excluded; see test/test_helper.exs). Never set for a publish.
+  defp console_test_dep do
+    case System.get_env("PHOENIX_KIT_CONSOLE_PATH") do
+      nil -> []
+      path -> [{:phoenix_kit_console, path: path, only: :test}]
+    end
   end
 
   defp package do

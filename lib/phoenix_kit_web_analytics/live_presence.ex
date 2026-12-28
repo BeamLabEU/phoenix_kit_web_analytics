@@ -557,10 +557,20 @@ defmodule PhoenixKitWebAnalytics.LivePresence do
 
   # The leave is recorded when the grace period ends, unless the same visitor
   # rejoins the same page first. It keeps the time it actually happened.
+  #
+  # One entry is held per key. A second page with the same key closing inside
+  # the grace (two tabs of one page, a browser quit) records the held one now
+  # rather than overwriting it: only one of the two can be rejoined.
   defp hold_leave(state, _visit, nil, _left_at), do: state
 
   defp hold_leave(state, visit, client, left_at) do
     key = pending_key(client, visit)
+
+    case state.pending do
+      %{^key => held} -> record_leave(held.visit, held.client, held.left_at)
+      _ -> :ok
+    end
+
     ref = make_ref()
     Process.send_after(self(), {:finalize_leave, key, ref}, reconnect_grace_ms())
 

@@ -131,6 +131,24 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       assert next.is_bot and next.metadata["bot"] == "webdriver"
     end
 
+    # Found in review: the public report had no rate limit, and each one
+    # started a job rewriting all of the visitor's rows for the day.
+    test "past a few reports a minute from one visitor, no more jobs run" do
+      enable_tracking(%{"web_analytics_track_bots" => "true"})
+      await_fresh_minute()
+
+      {:ok, event} = Collector.track(hit(%{ip: {127, 0, 0, 1}}))
+      client = %{ip: {127, 0, 0, 1}, user_agent: @chrome}
+
+      for _ <- 1..5, do: BotSignals.flag_client(client, "webdriver")
+      assert reasons() == [{true, "webdriver"}]
+
+      insert_event(%{visitor_id: event.visitor_id, inserted_at: DateTime.utc_now()})
+      BotSignals.flag_client(client, "webdriver")
+
+      assert reasons() == [{true, "webdriver"}, {false, nil}]
+    end
+
     test "ignored while the client script is off", %{conn: conn} do
       enable_tracking()
       {:ok, _} = Collector.track(hit(%{ip: {127, 0, 0, 1}}))
@@ -178,6 +196,181 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       flagged = Repo.all(from(e in Event, where: e.is_bot, select: e.session_id))
       assert flagged == [scraper.session_id]
       refute plain.session_id in flagged
+    end
+
+    test "a client-script page that never reported flags its visit; one that did, doesn't" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      at = hours_ago(3)
+      scraper = page("scraper", at, %{metadata: %{"js" => true}})
+      person = page("person", at, %{metadata: %{"js" => true}})
+
+      insert_event(%{
+        visitor_id: "person",
+        session_id: person.session_id,
+        event_type: "leave",
+        engaged_ms: 4_000,
+        metadata: %{"source" => "client_script"},
+        inserted_at: DateTime.add(at, 30, :second)
+      })
+
+      # A page that doesn't load the script proves nothing either way.
+      plain = page("plain", at, %{metadata: %{}})
+
+      assert BotSignals.judge_no_js() == 1
+
+      flagged = Repo.all(from(e in Event, where: e.is_bot, select: e.session_id))
+      assert flagged == [scraper.session_id]
+      refute plain.session_id in flagged
+      assert [{true, "no_js"}] = Enum.filter(reasons(), &elem(&1, 0))
+    end
+
+    test "a client-script click counts as JavaScript" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      at = hours_ago(3)
+      clicker = page("clicker", at, %{metadata: %{"js" => true}})
+      reader = page("reader", at, %{metadata: %{"js" => true}})
+
+      insert_event(%{
+        visitor_id: "clicker",
+        session_id: clicker.session_id,
+        event_type: "interaction",
+        event_name: "click",
+        metadata: %{"source" => "client_script"},
+        inserted_at: DateTime.add(at, 20, :second)
+      })
+
+      assert BotSignals.judge_no_js() == 1
+
+      assert Repo.all(from(e in Event, where: e.is_bot, select: e.session_id)) == [
+               reader.session_id
+             ]
+    end
+
+    test "a flagged client-script visit is cleared by its leave (a reader past the judging)" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      opened = hours_ago(3)
+      {:ok, view} = Collector.track(hit(%{inserted_at: opened, metadata: %{"js" => true}}))
+      assert BotSignals.judge_no_js() == 1
+      assert reasons() == [{true, "no_js"}]
+
+      # The page is left an hour later: the script's leave belongs to the page's visit.
+      {:ok, leave} =
+        Collector.track(
+          hit(%{
+            event_type: "leave",
+            engaged_ms: 3_600_000,
+            session_anchor: opened,
+            inserted_at: DateTime.add(opened, 3600, :second),
+            metadata: %{"source" => "client_script"}
+          })
+        )
+
+      assert leave.session_id == view.session_id
+      assert Enum.all?(reasons(), &(&1 == {false, nil}))
+    end
+
+    test "a visit made only of client-script pages gets two hours; a LiveView one, 30 minutes" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      reader = page("reader", hours_ago(1), %{metadata: %{"js" => true}})
+      live = page("live", hours_ago(1))
+
+      # Both a page that also connected a LiveView: judged like a LiveView visit.
+      mixed = page("mixed", hours_ago(1), %{metadata: %{"js" => true, "lv" => true}})
+
+      assert BotSignals.judge_no_js() == 2
+
+      assert Enum.sort(Repo.all(from(e in Event, where: e.is_bot, select: e.session_id))) ==
+               Enum.sort([live.session_id, mixed.session_id])
+
+      # Two hours on, still nothing came from the reader: now it is judged.
+      assert BotSignals.judge_no_js(DateTime.add(DateTime.utc_now(), 3600 + 60, :second)) == 1
+
+      assert reader.session_id in Repo.all(
+               from(e in Event, where: e.is_bot, select: e.session_id)
+             )
+    end
+
+    test "a signed-in visit is never judged" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      member = page("member", hours_ago(3), %{metadata: %{"js" => true}})
+
+      # Signed in on the visit's second page.
+      page("member", DateTime.add(hours_ago(3), 60, :second), %{
+        session_id: member.session_id,
+        user_uuid: UUIDv7.generate(),
+        metadata: %{"js" => true}
+      })
+
+      page("live-member", hours_ago(2), %{user_uuid: UUIDv7.generate()})
+
+      assert BotSignals.judge_no_js() == 0
+    end
+
+    test "a flag that covered a JavaScript report is lifted by the next pass" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      at = hours_ago(3)
+
+      # The leave was stored in the instant between the judgement's query and
+      # its flag, so the flag covered it too, and nothing will come after it.
+      view = page("reader", at, %{is_bot: true, metadata: %{"js" => true, "bot" => "no_js"}})
+
+      insert_event(%{
+        visitor_id: "reader",
+        session_id: view.session_id,
+        event_type: "leave",
+        is_bot: true,
+        metadata: %{"source" => "client_script", "bot" => "no_js"},
+        inserted_at: DateTime.add(at, 10, :second)
+      })
+
+      # A visitor whose script reported in another visit (a page left after
+      # the visit timed out) is lifted too.
+      other = page("other", at, %{is_bot: true, metadata: %{"lv" => true, "bot" => "no_js"}})
+
+      insert_event(%{
+        visitor_id: "other",
+        event_type: "interaction",
+        event_name: "click",
+        metadata: %{"source" => "client_script"},
+        inserted_at: DateTime.add(at, 3600, :second)
+      })
+
+      # A visitor with no report stays flagged; another rule's flag is never touched.
+      page("scraper", at, %{is_bot: true, metadata: %{"lv" => true, "bot" => "no_js"}})
+      page("fast", at, %{is_bot: true, metadata: %{"lv" => true, "bot" => "rate"}})
+
+      insert_event(%{
+        visitor_id: "fast",
+        event_type: "interaction",
+        event_name: "click",
+        metadata: %{"source" => "client_script"},
+        inserted_at: DateTime.add(at, 10, :second)
+      })
+
+      assert BotSignals.lift_no_js() == 2
+
+      flagged =
+        Repo.all(
+          from(e in Event,
+            where: e.is_bot,
+            select: {e.visitor_id, e.metadata["bot"]},
+            distinct: true
+          )
+        )
+
+      assert Enum.sort(flagged) == [{"fast", "rate"}, {"scraper", "no_js"}]
+      refute other.session_id in Repo.all(from(e in Event, where: e.is_bot, select: e.session_id))
+      assert BotSignals.lift_no_js() == 0
+    end
+
+    test "client-script pages aren't judged while the script's reports are switched off" do
+      # Off, no report could come: every visit would look like a bot's.
+      page("visitor", hours_ago(3), %{metadata: %{"js" => true}})
+      assert BotSignals.judge_no_js() == 0
+
+      # A LiveView page is judged as before.
+      page("live", hours_ago(2))
+      assert BotSignals.judge_no_js() == 1
     end
 
     test "a visit is judged only after it has had time to connect" do
@@ -330,6 +523,31 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       assert BotSignals.skipping_live_visits?()
       assert BotSignals.judge_no_js() == 0
       assert flagged() == 0
+    end
+
+    test "still judges visits made only of client-script pages" do
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      live_visits(19, 1)
+
+      scripted = page("scripted", hours_ago(3), %{metadata: %{"js" => true}})
+
+      # A visit that also loaded a LiveView page may have shown its
+      # JavaScript only there, in a report the hook skipped.
+      mixed = page("mixed", hours_ago(3), %{metadata: %{"js" => true}})
+
+      page("mixed", DateTime.add(hours_ago(3), 60, :second), %{session_id: mixed.session_id})
+
+      # The pause is logged at :info, below the suite's level.
+      level = Logger.level()
+      Logger.configure(level: :info)
+      on_exit(fn -> Logger.configure(level: level) end)
+      log = ExUnit.CaptureLog.capture_log(fn -> assert BotSignals.judge_no_js() == 1 end)
+
+      assert log =~ "Visits with only client-script pages are still judged"
+
+      assert Repo.all(from(e in Event, where: e.is_bot, select: e.session_id)) == [
+               scripted.session_id
+             ]
     end
 
     test "judges as usual below 5 %" do

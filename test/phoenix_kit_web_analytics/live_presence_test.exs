@@ -292,6 +292,21 @@ defmodule PhoenixKitWebAnalytics.LivePresenceTest do
       assert length(leaves()) == 1
     end
 
+    # Found in review: the second page's held leave overwrote the first's,
+    # whose finalize then found another ref and recorded nothing.
+    test "two pages with the same key closing inside the grace record two leaves" do
+      first = spawn_page()
+      LivePresence.watch(first, @client, %{path: "/pricing", site: "example.com"})
+      second = spawn_page()
+      LivePresence.watch(second, @client, %{path: "/pricing", site: "example.com"})
+      wait_until(fn -> LivePresence.count(nil) == 2 end)
+
+      Process.exit(first, :kill)
+      Process.exit(second, :kill)
+
+      assert [%{path: "/pricing"}, %{path: "/pricing"}] = wait_for_leave_list(2)
+    end
+
     test "a page left for good records its leave once the grace period ends" do
       pid = spawn_page()
       LivePresence.watch(pid, @client, %{path: "/pricing", site: "example.com"})

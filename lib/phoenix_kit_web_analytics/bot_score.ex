@@ -16,7 +16,7 @@ defmodule PhoenixKitWebAnalytics.BotScore do
   | `webdriver` | 90 | the browser reported it was under automation |
   | `no_user_agent` | 70 | no User-Agent at all |
   | `rate` | 70 | more page views a minute than a person reads |
-  | `no_js` | 50 | LiveView pages that never connected |
+  | `no_js` | 50 | pages that never ran JavaScript (a LiveView page never connected, or a client-script page never reported) |
   | `platform_mismatch` | 50 | the device says one system, the User-Agent another |
   | `hosting_network` | 40 | the address belongs to a hosting provider |
   | `software_renderer` | 40 | graphics drawn in software, as headless browsers do |

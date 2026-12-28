@@ -6,8 +6,10 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
 
   All of it is **business** data (a member of the console's organisation doesn't see it) and
   none of it names a person: totals, paths and referring sites only. Nothing is sent until the
-  site admin switches an item on in Settings → Console (core 3.13 or later, the floor this
-  module requires: `PhoenixKit.ConsoleAgent.Items` finds `console_items/0` by name).
+  site admin switches an item on in Settings → Console. That page, and the reader that finds
+  `console_items/0` by name (`PhoenixKitConsole.Agent.Items`), come with the
+  `phoenix_kit_console` package, which the host adds; this module does not depend on it, and
+  on a site without it nothing calls these functions.
 
   The numbers are the ones the admin's reports show, with the same exclusions (bots and the
   site's own traffic left out by the settings), read through `PhoenixKitWebAnalytics.Reports`
@@ -27,7 +29,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
     %{
       key: "web_analytics.reports",
       kind: :report,
-      title: "Reports",
+      title: "Web Analytics reports",
       description:
         "The Web Analytics overview, browsable from the console for any period while someone looks at it: the same numbers as on this site",
       sensitivity: :business,
@@ -64,7 +66,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
         key: "web_analytics.summary_7d",
         kind: :key_values,
         title: "Last 7 days",
-        description: "Visitors, page views, sessions, bounce rate and visit length",
+        description: "Visitors, page views, visits, bounce rate and visit length",
         every: :hourly,
         sensitivity: :business,
         collect: {__MODULE__, :summary_7d}
@@ -123,9 +125,9 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
     [
       {"Visitors", o.visitors},
       {"Page views", o.pageviews},
-      {"Sessions", o.sessions},
+      {"Visits", o.sessions},
       {"Bounce rate", percent(o.bounce_rate)},
-      {"Average visit", duration(o.avg_session_seconds)}
+      {"Avg. visit", duration(o.avg_session_seconds)}
     ]
   end
 
@@ -159,7 +161,7 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
       |> fun.(limit: @top)
       |> Enum.map(&[to_string(&1.label || "—"), &1.pageviews, &1.visitors])
 
-    %{columns: [label, "Views", "Visitors"], rows: rows}
+    %{columns: [label, "Page views", "Visitors"], rows: rows}
   end
 
   defp percent(nil), do: "—"
