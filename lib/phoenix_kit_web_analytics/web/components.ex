@@ -119,7 +119,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         class="flex cursor-pointer items-center gap-1.5 text-sm"
         title={
           gettext(
-            "Also count the traffic Settings leave out of the statistics: the site's own people and their networks."
+            "Also count the traffic Settings leave out of the statistics: the site's own people and their networks, and hosting networks."
           )
         }
       >
@@ -130,7 +130,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           checked={@flagged}
           class="checkbox checkbox-sm"
         />
-        {gettext("Own traffic")}
+        {gettext("Flagged traffic")}
       </label>
       <label
         class="flex cursor-pointer items-center gap-1.5 text-sm"
@@ -1252,13 +1252,21 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   @doc """
   Which rule judged traffic automated, in words: `"user_agent"` (the
   User-Agent says so) and `"prefetch"` (a browser loading a page ahead of a
-  click), and the behavioural reasons `bot_reason_label/1` knows.
+  click), and the behavioural reasons `bot_reason_label/1` knows. A reason
+  the site chose itself (`PhoenixKitWebAnalytics.Bots.mark/3`, a `bot:` on a
+  hit) is shown by its name.
   """
   @spec bot_rule_label(String.t()) :: String.t()
   def bot_rule_label("user_agent"), do: gettext("Says it is a bot")
   def bot_rule_label("prefetch"), do: gettext("Browser prefetch, not yet a visit")
   def bot_rule_label("other"), do: gettext("Marked by the site's own code")
-  def bot_rule_label(reason), do: bot_reason_label(reason)
+
+  def bot_rule_label(reason) do
+    case bot_reason_label(reason) do
+      ^reason -> gettext("Marked “%{reason}” by the site", reason: reason)
+      label -> label
+    end
+  end
 
   @doc "What a bot-score level is called."
   @spec bot_level_label(PhoenixKitWebAnalytics.BotScore.level()) :: String.t()

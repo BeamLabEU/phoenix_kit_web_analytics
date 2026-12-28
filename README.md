@@ -504,6 +504,76 @@ all — a tab left open without a click until it closes. Every hourly pass also
 lifts it from the last day's visits whose visitor has shown JavaScript since,
 however that report arrived.
 
+**Marking by hand.** Traffic you've found to be a bot's after the fact — a
+scraper you have since blocked, a farm from one network — is marked from
+code, without SQL, and the affected days' rollups are rebuilt
+(`PhoenixKitWebAnalytics.Bots`):
+
+```elixir
+alias PhoenixKitWebAnalytics.Bots
+
+# Count first; nothing is written.
+Bots.mark({:visitors, ids}, "scraper", dry_run: true)
+
+# Mark, rebuild the days, and log it (actor and note go to the activity log).
+{:ok, %{events: n, rebuilt: days, skipped: kept}} =
+  Bots.mark({:visitors, ids}, "scraper", note: "blocked on Dec 20", actor_uuid: uuid)
+
+# Any query over events, within a period; whole visits are marked.
+query = from(e in PhoenixKitWebAnalytics.Schemas.Event, where: e.path == "/feed")
+Bots.mark(query, "feed_scraper", from: ~U[2026-12-20 00:00:00Z], to: ~U[2026-12-21 00:00:00Z])
+
+# Take it back: only what was marked by hand with that reason.
+Bots.unmark({:visitors, ids}, "scraper")
+
+# Run the no-JavaScript judgement over a past period (the hourly one looks
+# at the last hours only).
+Bots.judge_no_js(~U[2026-12-01 00:00:00Z], ~U[2026-12-20 00:00:00Z], dry_run: true)
+```
+
+A reason is lowercase letters, digits, `_` and `-`, at most 20 characters,
+and none of the built-in rules' names. Later hits of a marked visit inherit
+the mark. A day whose raw events retention has already started to delete
+keeps its rollup (`skipped`: its events are marked, its totals are not
+rebuilt); today, and a day the hourly pass hasn't rolled up yet, need no
+rebuild. A day whose rebuild failed is listed under `failed`: running the
+same call again rebuilds every day of the target. A query target runs once,
+as written (order and limit included), and `:from`/`:to` bound what is
+marked, the rest of the visits too. Everything runs under the retention
+pass's lock and waits for a running pass.
+
+The Bots page and the daily bot rollup list such reasons — and a host's own
+`bot:` reasons on a tracked hit — by name, up to 20 per site and day (the
+most visited); the rest, and any that isn't a valid reason, count as
+"other".
+
+**Hosting networks.** A bot farm running real browsers from cloud and VPN
+networks runs the script and clicks around, so no rule above catches it.
+Tell the module which networks are hosting providers', and their visits are
+marked (the **Hosting network** mark, see
+[Your own traffic](#your-own-traffic)) and left out of the statistics —
+never blocked: a person on a VPN is counted apart, and **Flagged traffic**
+on a report shows them. A visit the bot rules judged automated still counts
+as such, whatever network it came from.
+
+```elixir
+# Network numbers (ASNs) you consider hosting / VPN networks.
+config :phoenix_kit_web_analytics, hosting_asns: [14061, 9009, "AS24940"]
+
+# Or ask your own code (a list service, a database): called with the ASN,
+# returns true for a hosting network. Kept fast: it runs on every hit.
+config :phoenix_kit_web_analytics, hosting_asn?: {MyApp.Networks, :hosting?}
+
+# Trust the geo resolver's own `:hosting` answer too (off by default).
+config :phoenix_kit_web_analytics, hosting_from_resolver: true
+```
+
+No list ships with the module: one goes stale, and the big clouds
+(Microsoft, Google, Amazon, Cloudflare) also carry offices and VPNs of
+people. The ASN comes from your geo resolver (`:asn`, see
+`PhoenixKitWebAnalytics.Geo`); without one, nothing is marked. The profile's
+hosting field and its bot score read the same answer.
+
 A **speculative prefetch** — a page Chrome or Edge fetches or prerenders
 before anyone clicks it (`Sec-Purpose: prefetch…`, or the legacy
 `Purpose: prefetch`) — is stored flagged `"prefetch"` whatever **Record bot
@@ -609,7 +679,7 @@ hours to `0` to stop marking them. The hours are read when a network is
 judged, so shortening them applies to the networks already learnt.
 
 In Settings, each mark has its own **Leave out** switch (all on by default);
-on a report, **Own traffic** shows everything for that view, and **Bots**
+on a report, **Flagged traffic** shows everything for that view, and **Bots**
 shows bot traffic. The rollups hold only unmarked, non-bot traffic, so a
 report that counts any mark in — by a switch in either place — reads its
 period from raw events: days older than the raw-event retention then show no

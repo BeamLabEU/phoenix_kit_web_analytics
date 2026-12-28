@@ -145,8 +145,10 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
   `DailyBot` stores, so a rolled-up day and the raw remainder count bots
   alike. Only bot rows, never an `"api"` event. `reason` is the row's
   `metadata["bot"]` when it is one of the module's rules, `"user_agent"` for
-  a bot that declared itself, or `"other"` for a reason a host passed as
-  `bot:` on a hit whose User-Agent is not a bot's.
+  a bot that declared itself, the host's own reason (a `bot:` on a hit, or
+  `PhoenixKitWebAnalytics.Bots.mark/3`) on a hit whose User-Agent is not a
+  bot's, lowercased, when it passes `PhoenixKitWebAnalytics.Bots.reason/1`,
+  and `"other"` for one that doesn't.
 
   Legacy event metadata is restricted to recognized labels before aggregation.
   """
@@ -156,8 +158,14 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
     # keys. Classify it before grouping so it cannot enter permanent rollups.
     # An unknown reason on a declared bot's row is such a leftover (its
     # props once set it), so the row counts as the declared bot it is; on any
-    # other row it is a host's own `bot:` verdict, which no rule here made.
+    # other row it is a host's own verdict, which no rule here made: kept
+    # under its own name when it is short and plain (the same rule as
+    # `Bots.reason/1`), as "other" when it isn't.
     labels = PhoenixKitWebAnalytics.UserAgent.bot_labels()
+    pattern = PhoenixKitWebAnalytics.Bots.reason_pattern()
+    # A host's " NO_JS " is no rule's verdict: it counts as "other".
+    reserved =
+      PhoenixKitWebAnalytics.Bots.reserved_reasons() ++ ~w(no_js rate webdriver prefetch)
 
     classified =
       from(e in query,
@@ -168,13 +176,20 @@ defmodule PhoenixKitWebAnalytics.Dimensions do
             fragment(
               """
               CASE WHEN ?->>'bot' IN ('no_js', 'rate', 'webdriver', 'prefetch') THEN ?->>'bot'
-                   WHEN ?->>'bot' IS NOT NULL AND ? IS DISTINCT FROM 'bot' THEN 'other'
-                   ELSE 'user_agent' END
+                   WHEN ?->>'bot' IS NULL OR ? IS NOT DISTINCT FROM 'bot' THEN 'user_agent'
+                   WHEN lower(btrim(?->>'bot')) ~ ? AND NOT lower(btrim(?->>'bot')) = ANY(?)
+                     THEN lower(btrim(?->>'bot'))
+                   ELSE 'other' END
               """,
               e.metadata,
               e.metadata,
               e.metadata,
-              e.device_type
+              e.device_type,
+              e.metadata,
+              ^pattern,
+              e.metadata,
+              type(^reserved, {:array, :string}),
+              e.metadata
             ),
           bot_name:
             fragment(

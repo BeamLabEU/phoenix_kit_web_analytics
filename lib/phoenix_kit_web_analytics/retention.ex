@@ -80,6 +80,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   alias PhoenixKitWebAnalytics.Schemas.Event
   alias PhoenixKitWebAnalytics.SessionStats
   alias PhoenixKitWebAnalytics.Tracking
+  alias PhoenixKitWebAnalytics.TrafficFlags
 
   @interval_ms :timer.hours(1)
   @boot_delay_ms :timer.minutes(2)
@@ -91,6 +92,9 @@ defmodule PhoenixKitWebAnalytics.Retention do
   # to report, a two-hour window, and a pass that may run up to an hour late.
   @settle_seconds 5 * 3600
   @max_dim_rows 5_000
+  @max_custom_reasons 20
+  # The reasons the daily bot rollup names by itself (Dimensions.bots/1).
+  @rule_reasons ~w(no_js rate webdriver prefetch user_agent other)
   @backfill_batch 5_000
   @max_backfill_batches 100
   @backfill_key "web_analytics_session_starts_backfilled"
@@ -282,6 +286,151 @@ defmodule PhoenixKitWebAnalytics.Retention do
   end
 
   @doc """
+  Runs `fun` holding the lock the hourly pass holds, on one connection, so
+  the two never change or rebuild the same days side by side. Waits up to
+  `:wait_ms` (60 s by default) for a running pass, then gives up with
+  `{:error, :busy}`. `:timeout` bounds the whole call (an hour by default)
+  and `rollup_timeout` each statement, as in a pass.
+  For a change made by hand to events that are already rolled up — see
+  `PhoenixKitWebAnalytics.Bots.mark/3`.
+  """
+  @spec with_lock((-> result), keyword()) :: result | {:error, :busy} when result: term()
+  def with_lock(fun, opts \\ []) when is_function(fun, 0) do
+    # On a checked-out connection the pool times the whole checkout, not each
+    # query: the default 15 s would cut a rebuild of more than a few days.
+    repo().checkout(
+      fn ->
+        if wait_for_lock(Keyword.get(opts, :wait_ms, 60_000)) do
+          try do
+            with_statement_timeout(fun)
+          after
+            PhoenixKitWebAnalytics.ReportCache.clear()
+            quietly("advisory unlock", &unlock/0)
+          end
+        else
+          {:error, :busy}
+        end
+      end,
+      timeout: Keyword.get(opts, :timeout, :timer.hours(1))
+    )
+  end
+
+  defp wait_for_lock(wait_ms) do
+    cond do
+      try_lock() ->
+        true
+
+      wait_ms <= 0 ->
+        false
+
+      true ->
+        Process.sleep(min(wait_ms, 1_000))
+        wait_for_lock(wait_ms - 1_000)
+    end
+  end
+
+  @doc """
+  Splits `dates` into the days that can be rolled up again from their raw
+  events and the ones that can't. Ask before changing their events, under
+  `with_lock/2`.
+
+  A day can be when it is complete (before today: today's reports read raw
+  events anyway) and its raw events are whole: not past the retention
+  horizon, where a pass may have deleted half of it, and — for a day rolled
+  up already — still counting at least the page views (people's and bots'
+  together), events and exits its rollup holds (fewer means some were pruned
+  under a shorter retention since raised). Rolling such a day again would
+  replace its totals with what is left. Bots are counted in because a mark
+  only moves a page view from one side to the other: a day whose events were
+  marked but whose rebuild failed is whole, and can be rebuilt.
+
+  A day the passes haven't rolled up yet (after the watermark, with no
+  rollup rows) is in neither list: the pass rolls it up from its events as
+  they are by then. Rolling it up early would leave rows that a later
+  no-JavaScript verdict on the same day then can't replace (the pass keeps
+  a rollup whose raw totals have fallen below it).
+  """
+  @spec rebuildable_days([Date.t()]) :: {[Date.t()], [Date.t()]}
+  def rebuildable_days(dates) when is_list(dates) do
+    today = Date.utc_today()
+
+    through =
+      case rolled_through() do
+        {:ok, %Date{} = date} -> date
+        _ -> nil
+      end
+
+    dates
+    |> Enum.uniq()
+    |> Enum.sort(Date)
+    |> Enum.filter(
+      &(Date.compare(&1, today) == :lt and (rolled_by?(&1, through) or day_has_rows?(&1)))
+    )
+    |> Enum.split_with(fn date ->
+      not pruning?(date) and not raw_missing?(date)
+    end)
+  end
+
+  # Whether a rolled-up day has lost raw events. `raw_below_rollup?/1` asks
+  # the same of people's traffic alone, which a mark or a verdict lowers too.
+  defp raw_missing?(date) do
+    from = DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
+    to = DateTime.new!(Date.add(date, 1), ~T[00:00:00], "Etc/UTC")
+    bot_mask = TrafficFlags.for_bots(TrafficFlags.all())
+
+    raw =
+      from(e in Event,
+        where: e.inserted_at >= ^from and e.inserted_at < ^to,
+        where:
+          (not e.is_bot and e.traffic_flags == 0) or
+            (e.is_bot and fragment("(? & ?) = 0", e.traffic_flags, ^bot_mask))
+      )
+      |> Dimensions.totals()
+      |> repo().all(slow())
+      |> Map.new(&{&1.site, &1})
+
+    people =
+      from(s in DailyStat,
+        where: s.date == ^date,
+        select: {s.site, map(s, [:pageviews, :events, :exits])}
+      )
+      |> repo().all(slow())
+      |> Map.new()
+
+    bots =
+      from(b in DailyBot,
+        where: b.date == ^date and b.reason == "*",
+        select: {b.site, %{pageviews: b.pageviews}}
+      )
+      |> repo().all(slow())
+      |> Map.new()
+
+    people
+    |> Map.merge(bots, fn _site, stat, bot ->
+      %{stat | pageviews: stat.pageviews + bot.pageviews}
+    end)
+    |> Enum.any?(fn {site, stored} ->
+      remaining = Map.get(raw, site, %{})
+      Enum.any?(stored, fn {metric, count} -> Map.get(remaining, metric, 0) < count end)
+    end)
+  end
+
+  defp rolled_by?(_date, nil), do: false
+  defp rolled_by?(date, through), do: Date.compare(date, through) != :gt
+
+  @doc """
+  Rolls `dates` up again (`rollup_day/1`), whatever their raw totals now
+  are: taking traffic out is the point. Only for days `rebuildable_days/1`
+  allowed before their events changed, under `with_lock/2`. Returns
+  `%{rebuilt: dates, failed: dates}`.
+  """
+  @spec rebuild_days([Date.t()]) :: %{rebuilt: [Date.t()], failed: [Date.t()]}
+  def rebuild_days(dates) when is_list(dates) do
+    {rebuilt, failed} = Enum.split_with(dates, &(rollup_day(&1) == :ok))
+    %{rebuilt: rebuilt, failed: failed}
+  end
+
+  @doc """
   Aggregates one day into `DailyStat` rows, one per site, with its
   breakdowns (`DailyDim`) and bot traffic (`DailyBot`). `bots: false` leaves
   the day's `DailyBot` rows as they are.
@@ -412,11 +561,49 @@ defmodule PhoenixKitWebAnalytics.Retention do
     day =
       from(e in Event,
         where: e.inserted_at >= ^from and e.inserted_at < ^to,
-        where: e.traffic_flags == 0
+        where:
+          fragment("(? & ?) = 0", e.traffic_flags, ^TrafficFlags.for_bots(TrafficFlags.all()))
       )
 
-    (repo().all(Dimensions.bots(day), slow()) ++ repo().all(Dimensions.bots_total(day), slow()))
+    (cap_reasons(repo().all(Dimensions.bots(day), slow())) ++
+       repo().all(Dimensions.bots_total(day), slow()))
     |> Enum.map(&bot_row(&1, date, now))
+  end
+
+  # A host's own reasons (`Bots.reason/1`) are short but not few: a host
+  # passing something per-request as `bot:` would write a row per value
+  # into a rollup that is never pruned. Past the #{@max_custom_reasons} with the most visits
+  # per site and day they count as "other" — summed, so a visit two such
+  # reasons judged counts twice there, as it does across rules.
+  defp cap_reasons(rows) do
+    {fixed, custom} = Enum.split_with(rows, &(&1.reason in @rule_reasons))
+
+    # Ranked by reason, whatever bot names split it into rows.
+    folded =
+      custom
+      |> Enum.group_by(& &1.site)
+      |> Enum.flat_map(fn {_site, site_rows} ->
+        kept =
+          site_rows
+          |> Enum.group_by(& &1.reason, &to_integer_if_decimal(&1.visits))
+          |> Enum.sort_by(fn {reason, visits} -> {-Enum.sum(visits), reason} end)
+          |> Enum.take(@max_custom_reasons)
+          |> MapSet.new(&elem(&1, 0))
+
+        Enum.map(site_rows, &if(&1.reason in kept, do: &1, else: %{&1 | reason: "other"}))
+      end)
+
+    (fixed ++ folded)
+    |> Enum.group_by(&{&1.site, &1.reason, &1.bot_name})
+    |> Enum.map(fn {_key, [first | _] = group} ->
+      Enum.reduce([:hits, :pageviews, :visits, :visitors], first, fn metric, row ->
+        Map.put(
+          row,
+          metric,
+          group |> Enum.map(&to_integer_if_decimal(Map.fetch!(&1, metric))) |> Enum.sum()
+        )
+      end)
+    end)
   end
 
   defp replace_bots(_date, _sites, :keep), do: :ok

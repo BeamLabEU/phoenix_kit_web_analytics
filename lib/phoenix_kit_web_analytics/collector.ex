@@ -113,6 +113,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Consent
   alias PhoenixKitWebAnalytics.Geo
+  alias PhoenixKitWebAnalytics.Hosting
   alias PhoenixKitWebAnalytics.InternalTraffic
   alias PhoenixKitWebAnalytics.Profiles
   alias PhoenixKitWebAnalytics.Referrer
@@ -122,6 +123,9 @@ defmodule PhoenixKitWebAnalytics.Collector do
   alias PhoenixKitWebAnalytics.UserAgent
   alias PhoenixKitWebAnalytics.Visitor
 
+  # Metadata only the server writes: which rule judged a hit, which bot it
+  # is, and whether the verdict was made by hand.
+  @server_keys ["bot", "bot_name", "bot_manual"]
   @task_supervisor PhoenixKitWebAnalytics.TaskSupervisor
   # Near a default Ecto pool (10) rather than far above it: each write holds a
   # connection for its transaction, and the host's own requests share the pool.
@@ -311,7 +315,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
       log_bot_drop(hit, fn -> "user_agent:#{UserAgent.bot_marker(hit[:user_agent])}" end)
       {:error, :bot}
     else
-      hit |> name_bot(ua) |> insert_event(config, ua)
+      hit |> name_bot(ua) |> resolve_geo(config) |> insert_event(config, ua)
     end
   end
 
@@ -319,21 +323,35 @@ defmodule PhoenixKitWebAnalytics.Collector do
   # never the header — so the Bots page and the rollup can say who crawled.
   #
   # Only the server says which rule judged a hit and which bot it is: a
-  # custom event's props (or a host's metadata) can't put a `"bot"` reason or
+  # custom event's props (or a host's metadata) can't put a `"bot"` reason,
+  # a hand-made mark (`"bot_manual"`, see `Bots.mark/3`) or
   # a `"bot_name"` on a row — `flag_attrs/2` sets the reason later, from the
   # verdict.
   defp name_bot(hit, ua) do
     case hit[:metadata] do
       metadata when is_map(metadata) ->
-        put_bot_name(
-          %{hit | metadata: Map.drop(metadata, ["bot", "bot_name", :bot, :bot_name])},
-          ua
-        )
+        put_bot_name(%{hit | metadata: Map.reject(metadata, &server_key?/1)}, ua)
 
       _ ->
         put_bot_name(hit, ua)
     end
   end
+
+  # By the name the row will carry: the event's changeset strips NUL bytes
+  # from keys, so a prop named "bot\0" would land as "bot" — over the
+  # verdict.
+  defp server_key?({key, _value}) when is_atom(key), do: server_key?({Atom.to_string(key), nil})
+
+  defp server_key?({key, _value}) when is_binary(key),
+    do: String.replace(key, <<0>>, "") in @server_keys
+
+  defp server_key?({key, value}) when is_list(key) do
+    server_key?({List.to_string(key), value})
+  rescue
+    _ -> false
+  end
+
+  defp server_key?(_pair), do: false
 
   defp put_bot_name(hit, %{bot?: true}) do
     case UserAgent.bot_name(hit[:user_agent]) do
@@ -483,11 +501,40 @@ defmodule PhoenixKitWebAnalytics.Collector do
   defp profile_allowed?(%{consent: %{profile: false}}), do: false
   defp profile_allowed?(_hit), do: true
 
-  # A staff member's hit also marks their network (the plug does the same for
-  # requests to excluded paths, before this point).
-  defp hit_flags(%{traffic_flags: flags}, _config) when is_integer(flags), do: flags
+  # The resolver is asked once per hit, off the request and before the
+  # transaction: for the location, and for the network (which the profile
+  # keeps and `Hosting` reads). An edge-provided country is taken as it is,
+  # and the resolver then asked for the network only when something needs
+  # it. A network the hit already carries is taken at its word.
+  defp resolve_geo(hit, config) do
+    edge? = match?(%{country_code: code} when is_binary(code) and code != "", hit[:location])
+    network? = is_map(hit[:network])
 
-  defp hit_flags(hit, config) do
+    cond do
+      edge? and (network? or not (config.store_network? or Hosting.configured?())) ->
+        hit
+
+      edge? ->
+        Map.put(hit, :network, network_of(Geo.resolve(hit[:ip])))
+
+      true ->
+        resolved = Geo.resolve(hit[:ip])
+        hit = Map.put(hit, :resolved_location, resolved)
+        if network?, do: hit, else: Map.put(hit, :network, network_of(resolved))
+    end
+  end
+
+  defp network_of(location), do: Map.take(location, [:asn, :network, :hosting])
+
+  # A staff member's hit also marks their network (the plug does the same for
+  # requests to excluded paths, before this point). A hosting provider's
+  # network is marked whoever the visitor is — an anonymous view too: the bit
+  # says nothing about the person.
+  defp hit_flags(hit, config), do: own_flags(hit, config) ||| hosting_flag(hit)
+
+  defp own_flags(%{traffic_flags: flags}, _config) when is_integer(flags), do: flags
+
+  defp own_flags(hit, config) do
     flags = InternalTraffic.flags(hit, config)
 
     if (flags &&& TrafficFlags.bit(:admin)) != 0,
@@ -495,6 +542,9 @@ defmodule PhoenixKitWebAnalytics.Collector do
 
     flags
   end
+
+  defp hosting_flag(hit),
+    do: if(Hosting.hosting?(hit[:network]), do: TrafficFlags.bit(:datacenter), else: 0)
 
   defp insert_stitched(hit, config, ua, {visitor_id, flags}, site, now, anchor) do
     speed = speed(hit, config, visitor_id)
@@ -519,8 +569,15 @@ defmodule PhoenixKitWebAnalytics.Collector do
         |> Map.put(:traffic_flags, flags ||| stitch.flags)
 
       case hit[:bot] do
-        reason when is_binary(reason) -> store(flag_attrs(attrs, reason), stitch)
-        _ -> judge_and_store(attrs, stitch, speed, config)
+        reason when is_binary(reason) ->
+          store(flag_attrs(attrs, reason), stitch)
+
+        # Marked by hand (Bots.mark/3): the rest of the visit is the same bot's.
+        _ when stitch.manual == true and is_binary(stitch.bot) ->
+          store(manual_attrs(attrs, stitch.bot), stitch)
+
+        _ ->
+          judge_and_store(attrs, stitch, speed, config)
       end
     end)
   end
@@ -641,6 +698,12 @@ defmodule PhoenixKitWebAnalytics.Collector do
     end)
   end
 
+  defp manual_attrs(attrs, reason) do
+    attrs
+    |> flag_attrs(reason)
+    |> Map.update!(:metadata, &Map.put(&1, "bot_manual", true))
+  end
+
   defp flag_attrs(attrs, reason) do
     attrs
     |> Map.put(:is_bot, true)
@@ -741,6 +804,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
           session_id: e.session_id,
           language: e.language,
           bot: fragment("?->>'bot'", e.metadata),
+          manual: fragment("(?->>'bot_manual') IS NOT DISTINCT FROM 'true'", e.metadata),
           flags: e.traffic_flags
         }
       )
@@ -762,7 +826,14 @@ defmodule PhoenixKitWebAnalytics.Collector do
   end
 
   defp new_session,
-    do: %{session_id: UUIDv7.generate(), language: nil, bot: nil, flags: 0, new?: true}
+    do: %{
+      session_id: UUIDv7.generate(),
+      language: nil,
+      bot: nil,
+      manual: false,
+      flags: 0,
+      new?: true
+    }
 
   defp stitch_order(query, true), do: order_by(query, [e], desc: e.inserted_at)
 
@@ -926,7 +997,7 @@ defmodule PhoenixKitWebAnalytics.Collector do
     location =
       case hit[:location] do
         %{country_code: code} = location when is_binary(code) and code != "" -> location
-        _ -> Geo.resolve(hit[:ip])
+        _ -> hit[:resolved_location] || Geo.resolve(hit[:ip])
       end
 
     Map.take(location, location_fields(hit))
