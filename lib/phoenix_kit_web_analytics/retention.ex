@@ -289,7 +289,8 @@ defmodule PhoenixKitWebAnalytics.Retention do
   Runs `fun` holding the lock the hourly pass holds, on one connection, so
   the two never change or rebuild the same days side by side. Waits up to
   `:wait_ms` (60 s by default) for a running pass, then gives up with
-  `{:error, :busy}`. `:timeout` bounds the whole call (an hour by default).
+  `{:error, :busy}`. `:timeout` bounds the whole call (an hour by default)
+  and `rollup_timeout` each statement, as in a pass.
   For a change made by hand to events that are already rolled up — see
   `PhoenixKitWebAnalytics.Bots.mark/3`.
   """
@@ -301,10 +302,10 @@ defmodule PhoenixKitWebAnalytics.Retention do
       fn ->
         if wait_for_lock(Keyword.get(opts, :wait_ms, 60_000)) do
           try do
-            fun.()
+            with_statement_timeout(fun)
           after
             PhoenixKitWebAnalytics.ReportCache.clear()
-            unlock()
+            quietly("advisory unlock", &unlock/0)
           end
         else
           {:error, :busy}
@@ -385,7 +386,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
             (e.is_bot and fragment("(? & ?) = 0", e.traffic_flags, ^bot_mask))
       )
       |> Dimensions.totals()
-      |> repo().all()
+      |> repo().all(slow())
       |> Map.new(&{&1.site, &1})
 
     people =
@@ -393,7 +394,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: s.date == ^date,
         select: {s.site, map(s, [:pageviews, :events, :exits])}
       )
-      |> repo().all()
+      |> repo().all(slow())
       |> Map.new()
 
     bots =
@@ -401,7 +402,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
         where: b.date == ^date and b.reason == "*",
         select: {b.site, %{pageviews: b.pageviews}}
       )
-      |> repo().all()
+      |> repo().all(slow())
       |> Map.new()
 
     people

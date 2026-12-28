@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | BUG - HIGH | A failed rebuild can't be repaired by running the call again, as documented | Fixed |
 | BUG - MEDIUM | Naming hosting networks removes their bots from the bot counts | Fixed |
-| IMPROVEMENT - MEDIUM | Merging with #16 needs more than conflict markers resolved | For the merge |
+| IMPROVEMENT - MEDIUM | Merging with #16 needs more than conflict markers resolved | Done in the rebase |
 | NITPICK | With an edge country and stored networks, the resolver now runs on every hit | Left |
 
 ### 1. BUG - HIGH: a failed rebuild stays wrong for good
@@ -51,19 +51,20 @@ the site's own bots stay out. One test covers both paths.
 
 ### 3. IMPROVEMENT - MEDIUM: merging with #16
 
-Git reports conflicts in `bot_signals.ex`, `retention.ex` and the gettext files. These
-need a decision, not only a resolution:
+`review/pr-17-fixes` was rebased onto `main` after #16 was merged (2026-12-28):
 
-- `BotSignals.judge_period/3` must judge both kinds of visit #16 introduces: `:live` held
-  back 30 minutes, and `:script_only` held back two hours and only while the client script
-  is on. While live visits are being skipped it can still judge `:script_only`.
-- `Retention.with_lock/2` should use #16's `with_statement_timeout/1`, and `quietly/2` for
-  the unlock, so a dead connection doesn't hide the real error.
-- `day_bots` needs both `cap_reasons/1` and #16's `slow()`; the queries of
-  `raw_missing?/1` (added by this review) want `slow()` too.
-- `rebuildable_days/1` skips days past the retention age. After #16 their raw events are
-  usually whole, because deletion is opt-in, so old days can't be rebuilt by hand unless
-  the age is raised or set to 0.
+- `BotSignals.judge_period/3` judges both kinds of visit #16 introduced: ones with a
+  LiveView page up to 30 minutes ago, ones made only of client-script pages up to two
+  hours ago and only while the script's reports are accepted. It still refuses outright
+  while live visits are being skipped, so an operator never gets a half-judged period.
+- `Retention.with_lock/2` bounds each statement by `rollup_timeout` and unlocks quietly,
+  as the hourly pass does.
+- The bot rollup and `raw_missing?/1` use the rollup timeout.
+- Translations were re-extracted; the PR's own strings kept their et/ru/uk texts.
+
+Left: `rebuildable_days/1` skips days past the retention age. Since #16 their raw events
+are usually whole, because deletion is opt-in, so old days can't be rebuilt by hand unless
+the age is raised or set to 0.
 
 ### 4. NITPICK: resolver calls (left)
 
@@ -88,5 +89,7 @@ needs it. Worth knowing for a slow resolver.
 
 ## Checks
 
-- `mix test`: 37 doctests, 1149 tests, 0 failures, on the Hex lock (`phoenix_kit` 3.13.0).
+After the rebase, on the Hex lock (`phoenix_kit` 3.13.0):
+
+- `mix test`: 37 doctests, 1224 tests, 0 failures (1 excluded: needs a local `phoenix_kit_console`).
 - `mix precommit`: passes.

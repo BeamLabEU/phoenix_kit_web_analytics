@@ -381,6 +381,25 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
       assert pageviews(day(2)) == 1
     end
 
+    test "judges client-script visits too, once they had two hours, while the script is on" do
+      insert_event(%{visitor_id: "old", metadata: %{"js" => true}, inserted_at: hours_ago(3)})
+      insert_event(%{visitor_id: "reading", metadata: %{"js" => true}, inserted_at: hours_ago(1)})
+      insert_event(%{visitor_id: "live", metadata: %{"lv" => true}, inserted_at: hours_ago(1)})
+      from = hours_ago(5)
+      to = DateTime.utc_now()
+
+      # Off: no report could have come, so only the LiveView visit is judged.
+      assert {:ok, %{visits: 1}} = Bots.judge_no_js(from, to, dry_run: true)
+
+      enable_tracking(%{"web_analytics_client_script" => "true"})
+      assert {:ok, %{visits: 2}} = Bots.judge_no_js(from, to)
+
+      assert Repo.all(
+               from(e in Event, where: e.is_bot, order_by: e.visitor_id, select: e.visitor_id)
+             ) ==
+               ["live", "old"]
+    end
+
     test "refuses while the hook is skipping live visits" do
       BotSignals.count_live_visit(:skipped)
 
