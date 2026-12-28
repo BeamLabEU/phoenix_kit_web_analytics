@@ -14,7 +14,9 @@ defmodule PhoenixKitWebAnalytics.HostingTest do
   alias PhoenixKitWebAnalytics.Collector
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Hosting
+  alias PhoenixKitWebAnalytics.Reports
   alias PhoenixKitWebAnalytics.Retention
+  alias PhoenixKitWebAnalytics.Schemas.DailyBot
   alias PhoenixKitWebAnalytics.Schemas.DailyStat
   alias PhoenixKitWebAnalytics.Schemas.VisitorProfile
   alias PhoenixKitWebAnalytics.Test.Repo
@@ -173,6 +175,24 @@ defmodule PhoenixKitWebAnalytics.HostingTest do
 
       enable_tracking(%{"web_analytics_exclude_datacenter" => "false"})
       assert Config.excluded_flags() == 7
+    end
+
+    test "a bot from a hosting network still counts as automated, rolled up or raw" do
+      put(:hosting_asns, [14_061])
+      enable_tracking(%{"web_analytics_track_bots" => "true"})
+      googlebot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+      yesterday = DateTime.add(DateTime.utc_now(), -86_400, :second)
+
+      for at <- [yesterday, DateTime.utc_now()] do
+        assert {:ok, %{traffic_flags: 32, is_bot: true}} =
+                 Collector.track(hit(%{user_agent: googlebot, inserted_at: at}))
+      end
+
+      assert %{pageviews: 2} = Reports.automated(Reports.filter(period: "7d"))
+
+      assert :ok = Retention.rollup_day(DateTime.to_date(yesterday))
+
+      assert Repo.one(from(b in DailyBot, where: b.reason == "*", select: sum(b.pageviews))) == 1
     end
   end
 end

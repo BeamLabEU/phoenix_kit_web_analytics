@@ -309,21 +309,27 @@ defmodule PhoenixKitWebAnalytics.Bots do
     with {:ok, reason} <- mark_reason(reason),
          :ok <- valid_period(opts),
          {:ok, query} <- target_query(target, opts) do
-      query =
+      marked =
         query
         |> where([e], fragment("?->>'bot' = ?::text", e.metadata, ^reason))
         |> where([e], fragment("?->>'bot_manual' = 'true'", e.metadata))
 
-      run(opts, fn -> count_only(query) end, fn -> unmark_locked(query, reason, opts) end)
+      run(
+        opts,
+        fn -> count_only(marked) end,
+        fn -> unmark_locked(query, marked, reason, opts) end
+      )
     end
   end
 
-  defp unmark_locked(query, reason, opts) do
+  defp unmark_locked(query, marked, reason, opts) do
+    # Every day of the target, as in `mark_locked/3`: running it again
+    # repairs a day whose rebuild failed.
     days = touched_days(query)
     {rebuildable, skipped} = Retention.rebuildable_days(days)
-    visitors = visitor_ids(query)
+    visitors = visitor_ids(marked)
 
-    events = write_by_day(query, days, unmark_update())
+    events = write_by_day(marked, touched_days(marked), unmark_update())
     # A visitor with another visit still marked for it keeps the reason.
     Profiles.remove_reason(visitors -- visitor_ids(still_marked(visitors, reason)), reason)
     rebuilt = Retention.rebuild_days(rebuildable)
@@ -377,8 +383,9 @@ defmodule PhoenixKitWebAnalytics.Bots do
     with {:ok, visits} <- BotSignals.judge_period(from, to) do
       # Every day with a no_js verdict in reach: one this run flagged can't
       # be told from one an earlier pass did without keeping the IDs, and
-      # rolling up an unchanged day again changes nothing.
-      days = if visits > 0, do: no_js_days(from, to), else: []
+      # rolling up an unchanged day again changes nothing. Asked even when
+      # this run flagged none, so running it again repairs a failed rebuild.
+      days = no_js_days(from, to)
       rebuilt = Retention.rebuild_days(Enum.filter(days, &(&1 in rebuildable)))
 
       log("bots.no_js_judged", opts, %{

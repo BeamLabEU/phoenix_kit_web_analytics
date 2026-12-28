@@ -80,6 +80,7 @@ defmodule PhoenixKitWebAnalytics.Retention do
   alias PhoenixKitWebAnalytics.Schemas.Event
   alias PhoenixKitWebAnalytics.SessionStats
   alias PhoenixKitWebAnalytics.Tracking
+  alias PhoenixKitWebAnalytics.TrafficFlags
 
   @interval_ms :timer.hours(1)
   @boot_delay_ms :timer.minutes(2)
@@ -335,10 +336,12 @@ defmodule PhoenixKitWebAnalytics.Retention do
   A day can be when it is complete (before today: today's reports read raw
   events anyway) and its raw events are whole: not past the retention
   horizon, where a pass may have deleted half of it, and — for a day rolled
-  up already — still counting at least the page views, events and exits its
-  rollup holds (fewer means some were pruned under a shorter retention since
-  raised). Rolling such a day again would replace its totals with what is
-  left.
+  up already — still counting at least the page views (people's and bots'
+  together), events and exits its rollup holds (fewer means some were pruned
+  under a shorter retention since raised). Rolling such a day again would
+  replace its totals with what is left. Bots are counted in because a mark
+  only moves a page view from one side to the other: a day whose events were
+  marked but whose rebuild failed is whole, and can be rebuilt.
 
   A day the passes haven't rolled up yet (after the watermark, with no
   rollup rows) is in neither list: the pass rolls it up from its events as
@@ -363,7 +366,51 @@ defmodule PhoenixKitWebAnalytics.Retention do
       &(Date.compare(&1, today) == :lt and (rolled_by?(&1, through) or day_has_rows?(&1)))
     )
     |> Enum.split_with(fn date ->
-      not pruning?(date) and not (day_has_rows?(date) and raw_below_rollup?(date))
+      not pruning?(date) and not raw_missing?(date)
+    end)
+  end
+
+  # Whether a rolled-up day has lost raw events. `raw_below_rollup?/1` asks
+  # the same of people's traffic alone, which a mark or a verdict lowers too.
+  defp raw_missing?(date) do
+    from = DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
+    to = DateTime.new!(Date.add(date, 1), ~T[00:00:00], "Etc/UTC")
+    bot_mask = TrafficFlags.for_bots(TrafficFlags.all())
+
+    raw =
+      from(e in Event,
+        where: e.inserted_at >= ^from and e.inserted_at < ^to,
+        where:
+          (not e.is_bot and e.traffic_flags == 0) or
+            (e.is_bot and fragment("(? & ?) = 0", e.traffic_flags, ^bot_mask))
+      )
+      |> Dimensions.totals()
+      |> repo().all()
+      |> Map.new(&{&1.site, &1})
+
+    people =
+      from(s in DailyStat,
+        where: s.date == ^date,
+        select: {s.site, map(s, [:pageviews, :events, :exits])}
+      )
+      |> repo().all()
+      |> Map.new()
+
+    bots =
+      from(b in DailyBot,
+        where: b.date == ^date and b.reason == "*",
+        select: {b.site, %{pageviews: b.pageviews}}
+      )
+      |> repo().all()
+      |> Map.new()
+
+    people
+    |> Map.merge(bots, fn _site, stat, bot ->
+      %{stat | pageviews: stat.pageviews + bot.pageviews}
+    end)
+    |> Enum.any?(fn {site, stored} ->
+      remaining = Map.get(raw, site, %{})
+      Enum.any?(stored, fn {metric, count} -> Map.get(remaining, metric, 0) < count end)
     end)
   end
 
@@ -513,7 +560,8 @@ defmodule PhoenixKitWebAnalytics.Retention do
     day =
       from(e in Event,
         where: e.inserted_at >= ^from and e.inserted_at < ^to,
-        where: e.traffic_flags == 0
+        where:
+          fragment("(? & ?) = 0", e.traffic_flags, ^TrafficFlags.for_bots(TrafficFlags.all()))
       )
 
     (cap_reasons(repo().all(Dimensions.bots(day), slow())) ++

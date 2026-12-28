@@ -553,7 +553,8 @@ Tell the module which networks are hosting providers', and their visits are
 marked (the **Hosting network** mark, see
 [Your own traffic](#your-own-traffic)) and left out of the statistics —
 never blocked: a person on a VPN is counted apart, and **Flagged traffic**
-on a report shows them.
+on a report shows them. A visit the bot rules judged automated still counts
+as such, whatever network it came from.
 
 ```elixir
 # Network numbers (ASNs) you consider hosting / VPN networks.

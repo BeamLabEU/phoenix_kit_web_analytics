@@ -269,7 +269,13 @@ can't, stays optional, and never writes a cookie or storage.
   (`Hosting.hosting?/1`: `hosting_asns`, `hosting_asn?`, and the resolver's
   `:hosting` only with `hosting_from_resolver`). Its exclude switch defaults
   on, like the others, because rollups apply only when every bit is excluded;
-  with nothing configured no row carries it.
+  with nothing configured no row carries it. It never takes a *bot* out of
+  the bot counts (`TrafficFlags.for_bots/1`, in the rollup and the raw read
+  alike): most bots run in datacentres.
+- **Whether a day can be rebuilt is asked of people's and bots' page views
+  together** (`Retention.rebuildable_days/1`): a mark moves a view from one
+  side to the other, so people's alone would read a failed rebuild as a
+  pruned day and never repair it.
 - **A speculative prefetch is a bot, never the visitor.** `bot: "prefetch"`
   forces `is_bot`, ignores `track_bots?`, and hashes the visitor on its own
   input, so Chrome's prerender from a person's own browser neither starts nor

@@ -53,6 +53,17 @@ defmodule PhoenixKitWebAnalytics.TrafficFlags do
   def all, do: @all
 
   @doc """
+  The bits that leave a *bot's* hit out of the bot counts: every one but
+  `datacenter`. Most bots run in datacentres, so leaving those out would hide
+  the very traffic the counts are about; the site's own bots stay out.
+
+      iex> PhoenixKitWebAnalytics.TrafficFlags.for_bots(39)
+      7
+  """
+  @spec for_bots(non_neg_integer()) :: non_neg_integer()
+  def for_bots(mask), do: mask &&& bnot(bit(:datacenter))
+
+  @doc """
   The names of the bits set in `flags`.
 
       iex> PhoenixKitWebAnalytics.TrafficFlags.names_in(6)

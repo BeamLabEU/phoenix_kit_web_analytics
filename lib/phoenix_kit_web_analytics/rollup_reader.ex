@@ -308,7 +308,8 @@ defmodule PhoenixKitWebAnalytics.RollupReader do
   end
 
   defp bot_raw_part(filter) do
-    events = filter |> Map.put(:bots, true) |> events()
+    mask = filter |> Reports.excluded_flags() |> TrafficFlags.for_bots()
+    events = filter |> Map.merge(%{bots: true, excluded_flags: mask}) |> events()
     total = Dimensions.bots_total(events)
     aggregated = events |> Dimensions.bots() |> union_all(^total)
 

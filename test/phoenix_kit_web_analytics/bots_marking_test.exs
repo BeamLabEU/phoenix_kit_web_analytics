@@ -89,6 +89,43 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
       assert {:ok, %{events: 0, rebuilt: [_]}} = Bots.mark(["v"], "scraper")
     end
 
+    test "running it again repairs a day whose rebuild failed" do
+      insert_event(%{visitor_id: "v", inserted_at: at(1)})
+      insert_event(%{visitor_id: "person", inserted_at: at(1)})
+      assert :ok = Retention.rollup_day(day(1))
+
+      # What a run leaves when it marked the events but not the rollup.
+      Repo.update_all(from(e in Event, where: e.visitor_id == "v"),
+        set: [is_bot: true, metadata: %{"bot" => "scraper", "bot_manual" => true}]
+      )
+
+      assert {:ok, %{events: 0, rebuilt: [_], skipped: []}} = Bots.mark(["v"], "scraper")
+      assert pageviews(day(1)) == 1
+      assert bot_rows(day(1)) == [{"scraper", 1}]
+
+      # And the same for taking the mark back.
+      Repo.update_all(from(e in Event, where: e.visitor_id == "v"),
+        set: [is_bot: false, metadata: %{}]
+      )
+
+      assert {:ok, %{events: 0, rebuilt: [_], skipped: []}} = Bots.unmark(["v"], "scraper")
+      assert pageviews(day(1)) == 2
+      assert bot_rows(day(1)) == []
+    end
+
+    test "a day pruned after its bots were marked keeps its rollup" do
+      insert_event(%{visitor_id: "v", inserted_at: at(5)})
+      gone = insert_event(%{visitor_id: "x", inserted_at: at(5)})
+      insert_event(%{visitor_id: "person", inserted_at: at(5)})
+      assert :ok = Retention.rollup_day(day(5))
+      assert {:ok, %{rebuilt: [_]}} = Bots.mark(["v"], "scraper")
+      Repo.delete_all(from(e in Event, where: e.uuid == ^gone.uuid))
+
+      # The marked rows still in the table must not hide the missing one.
+      assert {:ok, %{rebuilt: [], skipped: [_]}} = Bots.mark(["person"], "scraper")
+      assert pageviews(day(5)) == 2
+    end
+
     test "takes visits, or any query over the events, within a time range" do
       a = insert_event(%{visitor_id: "a", path: "/feed", inserted_at: at(3)})
       insert_event(%{visitor_id: "b", path: "/feed", inserted_at: at(1)})
@@ -326,6 +363,22 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
       assert bot_rows(day(2)) == [{"no_js", 1}]
 
       assert_activity_logged("bots.no_js_judged", metadata_has: %{"visits" => 1})
+    end
+
+    test "running it again repairs a day whose rebuild failed" do
+      insert_event(%{visitor_id: "scraper", metadata: %{"lv" => true}, inserted_at: at(2)})
+      insert_event(%{visitor_id: "person", inserted_at: at(2)})
+      assert :ok = Retention.rollup_day(day(2))
+
+      Repo.update_all(from(e in Event, where: e.visitor_id == "scraper"),
+        set: [is_bot: true, metadata: %{"lv" => true, "bot" => "no_js"}]
+      )
+
+      from = DateTime.new!(day(3), ~T[00:00:00], "Etc/UTC")
+      to = DateTime.new!(day(1), ~T[00:00:00], "Etc/UTC")
+
+      assert {:ok, %{visits: 0, rebuilt: [_], skipped: []}} = Bots.judge_no_js(from, to)
+      assert pageviews(day(2)) == 1
     end
 
     test "refuses while the hook is skipping live visits" do
