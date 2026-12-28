@@ -152,6 +152,9 @@ defmodule PhoenixKitWebAnalytics.TrafficFlagsReportsTest do
     # Found in review: a few busy visits used up every hit read, and the
     # quieter visits behind them were left off with no older page.
     test "visits behind busy ones are a page further on, each shown once" do
+      # The setup's visits of today (00:10 UTC) are inside the hour read here
+      # when the suite runs just after midnight.
+      Repo.delete_all(PhoenixKitWebAnalytics.Schemas.Event)
       busy = UUIDv7.generate()
       now = DateTime.utc_now()
 

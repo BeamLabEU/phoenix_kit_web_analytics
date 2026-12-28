@@ -224,6 +224,46 @@ defmodule PhoenixKitWebAnalytics.AdminTest do
                  actor_ip: nil
                )
     end
+
+    test "a stored list that covers the admin doesn't stop other settings from saving",
+         %{actor: actor} do
+      covering = %{"blocked_networks" => "203.0.113.0/24"}
+      ip = {203, 0, 113, 9}
+      {:ok, _} = Admin.save_settings(covering, actor_uuid: actor)
+      clear_settings_cache()
+
+      # The form always submits the list, changed or not.
+      params = Map.put(covering, "session_timeout", "45")
+
+      assert {:ok, [@timeout_key]} =
+               Admin.save_settings(params, actor_uuid: actor, actor_ip: ip)
+
+      assert {:error, [:blocked_networks_self]} =
+               Admin.save_settings(%{"blocked_networks" => "203.0.113.0/25"},
+                 actor_uuid: actor,
+                 actor_ip: ip
+               )
+    end
+
+    test "switching rate limits on over a list that covers the admin is refused",
+         %{actor: actor} do
+      ip = {203, 0, 113, 9}
+
+      {:ok, _} =
+        Admin.save_settings(
+          %{"blocked_networks" => "203.0.113.0/24", "rate_limit" => "off"},
+          actor_uuid: actor
+        )
+
+      clear_settings_cache()
+
+      assert {:error, [:blocked_networks_self]} =
+               Admin.save_settings(
+                 %{"blocked_networks" => "203.0.113.0/24", "rate_limit" => "log_only"},
+                 actor_uuid: actor,
+                 actor_ip: ip
+               )
+    end
   end
 
   describe "save_settings/2 from a stale form (:loaded)" do

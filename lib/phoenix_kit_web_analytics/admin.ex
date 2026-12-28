@@ -92,8 +92,10 @@ defmodule PhoenixKitWebAnalytics.Admin do
 
     * `:actor_ip` — the saving admin's address. A Blocked networks list that
       covers it is refused as `{:error, [:blocked_networks_self]}`: saving it
-      would answer the admin's own next request with a 403. Without an
-      address the list saves as before.
+      would answer the admin's own next request with a 403. So is a change of
+      the rate limits' mode over a stored list that covers it (unless it turns
+      them off). A stored list this save doesn't touch stops nothing else from
+      saving. Without an address the list saves as before.
     * `:loaded` — the stored values the form was rendered from
       (`settings_snapshot/0`). A field whose stored value moved since then
       (another admin saved it) is written only when this form changed it, so
@@ -102,15 +104,11 @@ defmodule PhoenixKitWebAnalytics.Admin do
   """
   @spec save_settings(map(), opts()) :: {:ok, [String.t()]} | {:error, [atom()] | :not_saved}
   def save_settings(params, opts \\ []) when is_map(params) do
+    loaded = Keyword.get(opts, :loaded)
+
     with {:ok, writes} <- validate(params),
-         :ok <- refuse_self_block(writes, Keyword.get(opts, :actor_ip)) do
-      loaded = Keyword.get(opts, :loaded)
-
-      changes =
-        Enum.reject(writes, fn {key, value} ->
-          unchanged?(key, value) or untouched_stale?(key, value, loaded)
-        end)
-
+         changes = Enum.reject(writes, &kept_as_stored?(&1, loaded)),
+         :ok <- refuse_self_block(changes, Keyword.get(opts, :actor_ip)) do
       changes |> write_all(opts) |> after_save(opts)
     end
   end
@@ -377,25 +375,33 @@ defmodule PhoenixKitWebAnalytics.Admin do
     _ -> %{}
   end
 
-  defp refuse_self_block(_writes, nil), do: :ok
+  defp kept_as_stored?({key, value}, loaded),
+    do: unchanged?(key, value) or untouched_stale?(key, value, loaded)
 
-  defp refuse_self_block(writes, ip) when is_tuple(ip) do
-    key = Config.setting_keys().blocked_networks
+  # Asked only when this save changes the list, or the switch that puts it in
+  # force: the form submits both every time, and a stored list that already
+  # covers the admin (who came in by the bypass token, or whose pages the plug
+  # doesn't guard) must not stop every other setting from saving.
+  defp refuse_self_block(changes, ip) when is_tuple(ip) do
+    keys = Config.setting_keys()
+    changed = Map.new(changes)
 
-    case List.keyfind(writes, key, 0) do
-      {^key, value} ->
-        entries = String.split(value, "\n", trim: true)
+    list =
+      case Map.fetch(changed, keys.blocked_networks) do
+        {:ok, list} -> list
+        :error -> if turned_on?(changed[keys.rate_limit]), do: stored(keys.blocked_networks)
+      end
 
-        if PhoenixKitWebAnalytics.InternalTraffic.listed?(ip, entries, :blocked_networks_check),
-          do: {:error, [:blocked_networks_self]},
-          else: :ok
+    entries = String.split(list || "", "\n", trim: true)
 
-      nil ->
-        :ok
-    end
+    if PhoenixKitWebAnalytics.InternalTraffic.listed?(ip, entries, :blocked_networks_check),
+      do: {:error, [:blocked_networks_self]},
+      else: :ok
   end
 
-  defp refuse_self_block(_writes, _ip), do: :ok
+  defp refuse_self_block(_changes, _ip), do: :ok
+
+  defp turned_on?(mode), do: mode not in [nil, "off"]
 
   # The stored value moved since the form was rendered (another admin, or
   # another tab, saved it): the submitted value is this form's only when it

@@ -497,7 +497,8 @@ defmodule PhoenixKitWebAnalytics.ReportsTest do
   describe "overview/1 session length" do
     test "includes a trailing leave, and a one-page session still bounces" do
       session = UUIDv7.generate()
-      t0 = hours_ago(1)
+      # Noon, so the visit never spans midnight (its seconds are per day).
+      t0 = days_ago(1)
 
       insert_event(%{session_id: session, inserted_at: t0})
 
