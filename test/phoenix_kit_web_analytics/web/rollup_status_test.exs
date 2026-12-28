@@ -43,6 +43,8 @@ defmodule PhoenixKitWebAnalytics.Web.RollupStatusTest do
       {:ok, view, html} = live(conn, @settings)
       assert html =~ "Rolled up through #{Date.to_iso8601(stuck)}."
       assert html =~ "That is 14 days behind"
+      # Behind can also be a backlog catching up, so it isn't called a failure.
+      assert html =~ "catches up over several hourly passes"
       assert has_element?(view, "#rollup-status.text-warning")
     end)
   end

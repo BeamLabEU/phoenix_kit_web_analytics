@@ -954,6 +954,7 @@ Settings (editable from the admin Settings page, no redeploy):
 | `web_analytics_exclude_internal_network` | `true` | Leave internal-network traffic out of the statistics |
 | `web_analytics_exclude_admin` | `true` | Leave the site staff's visits out of the statistics |
 | `web_analytics_exclude_admin_network` | `true` | Leave visits from staff networks out of the statistics |
+| `web_analytics_exclude_datacenter` | `true` | Leave visits from hosting providers' networks out of the statistics (marks nothing until `hosting_asns`, `hosting_asn?` or `hosting_from_resolver` is configured) |
 | `web_analytics_internal_networks_secret` | empty | The site's own networks, one per line (an address or a CIDR network, IPv4 or IPv6), added to the config's `internal_networks`. The name keeps `secret` so core keeps the value out of the activity log |
 | `web_analytics_internal_roles` | `Owner, Admin` | Roles whose holders are site staff (comma-separated; `-`, an emptied field, is no one) |
 | `web_analytics_admin_network_hours` | `24` | How long a staff sign-in marks its network (`0` = never) |

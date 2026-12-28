@@ -204,9 +204,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     {:noreply, socket}
   end
 
-  # How far the daily rollup has got, and whether it lags: the passes re-roll the last two
-  # days anyway, so anything older than that still waiting means a pass keeps failing.
-  # While tracking is off no pass runs at all, so the lag is stated nowhere then.
+  # How far the daily rollup has got, and whether it lags. More than two days behind is
+  # either a backlog still being caught up (a first run, a reset watermark, tracking back on
+  # after a pause) or a pass that keeps failing. While tracking and automatic deletion are
+  # both off no pass runs, so the lag isn't pointed out then.
   defp rollup_status do
     yesterday = Date.add(Date.utc_today(), -1)
 
@@ -1433,7 +1434,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               {gettext("Rolled up through %{date}.", date: Date.to_iso8601(date))}
               <span :if={(@enabled? or @auto_prune?) and @rollup.lag > 2}>
                 {gettext(
-                  "That is %{days} days behind: a rollup pass keeps failing (see the log). Reports for days past the raw-event retention are missing until it catches up.",
+                  "That is %{days} days behind. A large backlog catches up over several hourly passes; if this number doesn't go down, a pass keeps failing (see the log). Reports for days past the raw-event retention are missing until it catches up.",
                   days: @rollup.lag
                 )}
               </span>

@@ -82,6 +82,8 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
                Bots.mark(["v"], "scraper", dry_run: true)
 
       refute Repo.one(from(e in Event, where: e.visitor_id == "v", select: e.is_bot))
+      # A dry run logs nothing either: it changed nothing.
+      refute_activity_logged("bots.marked")
 
       assert {:ok, %{events: 1}} = Bots.mark(["v"], "scraper")
       # Nothing left to mark; the day is rolled up again all the same, so a
@@ -163,6 +165,15 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
       assert {:error, :invalid_period} = Bots.mark(["v"], "scraper", from: "2026-12-20")
 
       refute Repo.one(from(e in Event, select: e.is_bot))
+    end
+
+    test "a query the database refuses raises its own error, not :invalid_target" do
+      insert_event(%{visitor_id: "v", inserted_at: at(2)})
+
+      broken =
+        from(e in Event, where: fragment("1 / (length(?) - length(?)) = 1", e.path, e.path))
+
+      assert_raise Postgrex.Error, ~r/division/, fn -> Bots.mark(broken, "scraper") end
     end
 
     test "a query takes the whole visits it touches" do
@@ -355,6 +366,7 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
 
       assert {:ok, %{visits: 1, dry_run: true}} = Bots.judge_no_js(from, to, dry_run: true)
       refute Repo.one(from(e in Event, where: e.uuid == ^scraper.uuid, select: e.is_bot))
+      refute_activity_logged("bots.no_js_judged")
 
       assert {:ok, %{visits: 1, days: [d], rebuilt: [d]}} = Bots.judge_no_js(from, to)
       assert d == day(2)
@@ -363,6 +375,11 @@ defmodule PhoenixKitWebAnalytics.BotsMarkingTest do
       assert bot_rows(day(2)) == [{"no_js", 1}]
 
       assert_activity_logged("bots.no_js_judged", metadata_has: %{"visits" => 1})
+    end
+
+    test "refuses a period that ends before it starts" do
+      assert {:error, :invalid_period} = Bots.judge_no_js(at(1), at(3))
+      assert {:error, :invalid_period} = Bots.judge_no_js(at(1), at(3), dry_run: true)
     end
 
     test "running it again repairs a day whose rebuild failed" do

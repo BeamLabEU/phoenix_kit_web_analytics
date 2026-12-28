@@ -146,7 +146,7 @@ can't, stays optional, and never writes a cookie or storage.
   advisory lock): session-start backfill, the no-JavaScript bot judgement,
   recording prune, rollup into `daily_stats` + `daily_dims` (watermark
   `web_analytics_rolled_through`, saved as the roll goes, at most 60 days
-  and `rollup_budget_ms` of new days per pass; a day is re-rolled for 3
+  and `rollup_budget_ms` of new days per pass; a day is re-rolled for 5
   hours after it ends), event prune (never past the watermark; fails closed). The three
   prunes (recordings, profiles, events) run on the timer only when
   `web_analytics_auto_prune` is on (default off on every install, upgrades

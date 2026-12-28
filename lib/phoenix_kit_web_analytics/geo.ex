@@ -42,9 +42,10 @@ defmodule PhoenixKitWebAnalytics.Geo do
   A resolver that also knows whose network the address is on may add
   `:asn` (the autonomous system number, an integer or `"AS13335"`),
   `:network` (its owner's name) and `:hosting` (`true` for a hosting
-  provider or datacentre, where no person browses from). They are optional,
-  and kept only when `web_analytics_store_network` is on — see
-  `PhoenixKitWebAnalytics.Profiles`. It is called from a
+  provider or datacentre, where few people browse from). They are optional,
+  kept only when `web_analytics_store_network` is on — see
+  `PhoenixKitWebAnalytics.Profiles` — and read, without being kept, to mark
+  visits from hosting networks (`PhoenixKitWebAnalytics.Hosting`). It is called from a
   background task, never from the request process, but it must still be fast
   and must never raise: `PhoenixKitWebAnalytics.Collector` rescues failures and
   stores the event without location rather than losing it.

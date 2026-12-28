@@ -17,8 +17,9 @@ defmodule PhoenixKitWebAnalytics.Bots do
   When the rules missed a bot — a scraper found in the logs, a rule added
   after the fact — `mark/3` flags its stored events and rebuilds the daily
   rollups they were counted in, and `judge_no_js/3` runs the no-JavaScript
-  judgement over a past period. Both are only ever run when called, log an
-  activity entry, and take `dry_run: true` to see what they would change:
+  judgement over a past period. Both are only ever run when called and take
+  `dry_run: true` to see what they would change; a run that changes
+  something logs an activity entry, a dry run none:
 
       Bots.mark(["visitor-id", ...], "scraper", note: "blocked on 2026-12-27")
       Bots.mark({:sessions, [session_id]}, "scraper")
@@ -241,13 +242,15 @@ defmodule PhoenixKitWebAnalytics.Bots do
       anything
     * `:actor_uuid` — who did it, for the activity log
     * `:wait_ms` — how long to wait for a running retention pass (60 s)
-    * `:timeout` — how long the whole call may take (an hour)
+    * `:timeout` — how long each stage of the call may take (an hour): a
+      query target's own read, and the locked change after it
 
   Returns `{:ok, %{events: n, days: dates, rebuilt: dates, skipped: dates,
   failed: dates}}`, or `{:error, :invalid_reason}`,
   `{:error, :invalid_period}` (a bound that is no `DateTime` or `Date`),
   `{:error, :invalid_target}`, or `{:error, :busy}` when a retention pass
-  held the lock all the while (nothing was changed).
+  held the lock all the while (nothing was changed). A query target the
+  database refuses, or that runs past `:timeout`, raises its own error.
   """
   @spec mark(target(), String.t(), keyword()) ::
           {:ok, outcome()} | {:error, :invalid_reason | :invalid_period | :invalid_target | :busy}
@@ -263,12 +266,16 @@ defmodule PhoenixKitWebAnalytics.Bots do
     end
   end
 
-  # A dry run counts; otherwise the change runs under the retention lock.
+  # A dry run counts, on a connection of its own so that `:timeout` holds for
+  # it too (the pool's default 15 s would cut a count over a large table);
+  # otherwise the change runs under the retention lock.
   defp run(opts, dry_run, change) do
     if Keyword.get(opts, :dry_run, false),
-      do: dry_run.(),
+      do: repo().checkout(dry_run, timeout: timeout(opts)),
       else: Retention.with_lock(change, opts)
   end
+
+  defp timeout(opts), do: Keyword.get(opts, :timeout, :timer.hours(1))
 
   defp count_only(query),
     do:
@@ -358,17 +365,21 @@ defmodule PhoenixKitWebAnalytics.Bots do
   `mark/3`.
 
   Returns `{:ok, %{visits: n, days: dates, rebuilt: …, skipped: …,
-  failed: …}}`, or the error `judge_period/3` gave.
+  failed: …}}` (on a dry run only the visits are counted, `days` is empty),
+  `{:error, :invalid_period}` when `to` is before `from`, `{:error, :busy}`
+  as in `mark/3`, or the error `judge_period/3` gave.
   """
   @spec judge_no_js(DateTime.t(), DateTime.t(), keyword()) ::
           {:ok, outcome()} | {:error, atom()}
   def judge_no_js(%DateTime{} = from, %DateTime{} = to, opts \\ []) do
-    if Keyword.get(opts, :dry_run, false) do
-      with {:ok, visits} <- BotSignals.judge_period(from, to, dry_run: true),
-           do: {:ok, %{visits: visits, days: [], dry_run: true}}
-    else
-      Retention.with_lock(fn -> judge_locked(from, to, opts) end, opts)
-    end
+    if DateTime.compare(from, to) == :gt,
+      do: {:error, :invalid_period},
+      else: run(opts, fn -> judge_count(from, to) end, fn -> judge_locked(from, to, opts) end)
+  end
+
+  defp judge_count(from, to) do
+    with {:ok, visits} <- BotSignals.judge_period(from, to, dry_run: true),
+         do: {:ok, %{visits: visits, days: [], dry_run: true}}
   end
 
   defp judge_locked(from, to, opts) do
@@ -433,25 +444,25 @@ defmodule PhoenixKitWebAnalytics.Bots do
   # marking part of a visit can't change what the query names half way.
   defp target_query(queryable, opts)
        when is_atom(queryable) or is_struct(queryable, Ecto.Query) do
-    picked = queryable |> Ecto.Queryable.to_query() |> exclude(:select)
-
-    if elem(picked.from.source, 1) == Event do
-      sessions =
-        picked
-        |> bounded(opts)
-        |> select([q], q.session_id)
-        |> repo().all()
-        |> Enum.uniq()
-
+    # Only building it is "not a target": a query that fails or times out in
+    # the database raises, so the caller sees why.
+    with {:ok, picked} <- picked_sessions(queryable, opts) do
+      sessions = picked |> repo().all(timeout: timeout(opts)) |> Enum.uniq()
       {:ok, bounded(from(e in Event, where: e.session_id in ^sessions), opts)}
-    else
-      {:error, :invalid_target}
     end
-  rescue
-    _ -> {:error, :invalid_target}
   end
 
   defp target_query(_target, _opts), do: {:error, :invalid_target}
+
+  defp picked_sessions(queryable, opts) do
+    picked = queryable |> Ecto.Queryable.to_query() |> exclude(:select)
+
+    if elem(picked.from.source, 1) == Event,
+      do: {:ok, picked |> bounded(opts) |> select([q], q.session_id)},
+      else: {:error, :invalid_target}
+  rescue
+    _ -> {:error, :invalid_target}
+  end
 
   defp visitor_ids(query),
     do: query |> exclude(:select) |> select([e], e.visitor_id) |> distinct(true) |> repo().all()
