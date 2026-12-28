@@ -3,6 +3,97 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.14.0 - 2026-12-28
+
+No migration. **Requires PhoenixKit core 3.14.1 or later** (the floor was
+3.13.0): update both together, `mix deps.update phoenix_kit
+phoenix_kit_web_analytics`.
+
+**Before you upgrade:**
+
+- **Old data is no longer deleted unless you ask for it.** Automatic deletion
+  is now a switch, off on every install, upgraded ones included, whatever ages
+  are stored. To keep deleting old events, profiles and recordings, tick
+  Settings → Collection → **Delete old data automatically**. Until then the
+  tables grow. "Roll up & prune now" still deletes by the ages set.
+- **The default path exclusions cover whole sections, not prefixes**: `/admin`
+  and `/admin/*` instead of `/admin*`, and the same for `/dev`, `/phoenix` and
+  `/live`. On an install that never saved the field, pages such as
+  `/developers` or `/livestream` start being counted.
+- **Custom events sent to the public endpoint are now limited**, together with
+  the client script's clicks, scroll reports and exits: 60 a minute per
+  visitor, 360 per address (`client_hits_per_minute`).
+- **Alert texts no longer name the page, the campaign or a client-sent event
+  name.** They are on the linked visit.
+
+### Added
+
+- **`track_event/2` from a LiveView**: pass `%{socket: socket}` and the event
+  joins the visit, with the page's host and path, the signed-in user and the
+  visitor's consent answer. Nothing is stored on a socket the hook didn't run
+  on.
+- **Marking bots by hand** (`PhoenixKitWebAnalytics.Bots`): `mark/3` flags
+  stored visits as a bot's under a reason you choose and rebuilds the days'
+  rollups, `unmark/3` takes it back, and `judge_no_js/3` runs the
+  no-JavaScript judgement over a past period. All take `dry_run: true` to
+  count what they would change without changing it; a run that changes
+  something writes an activity entry, a dry run none.
+- **A site's own bot reasons are counted by name** on the Bots page and in the
+  daily bot rollup (up to 20 per site and day; the rest count as "other").
+- **Hosting networks** (`PhoenixKitWebAnalytics.Hosting`): name them by ASN
+  (`hosting_asns`), by a function (`hosting_asn?`) or let the geo resolver
+  decide (`hosting_from_resolver`), and their visits are marked and left out
+  of the statistics (`web_analytics_exclude_datacenter`, on by default). Never
+  blocked, and still counted as bots when a bot rule judged them. Nothing is
+  marked until one of the three is configured.
+- **No-JavaScript judgement for pages without LiveView**: `plug
+  PhoenixKitWebAnalytics.Plug, client_script: true` declares that every page
+  loads the client script. A visitor whose blocker stops the script is then
+  judged a bot too; see the README before switching it on.
+- `web_analytics_recording_retention_days` accepts `0`: keep recordings.
+- Settings shows how far the daily rollup has got, and when it is behind.
+- `rollup_timeout`, `rollup_budget_ms` and `rollup_checkpoint_ms` in the app
+  config.
+
+### Changed
+
+- The no-JavaScript judgement never flags a signed-in visitor's visit, and
+  every hourly pass lifts the flag from visits whose visitor has shown
+  JavaScript since.
+- "Own traffic" on reports is now **Flagged traffic**: it covers hosting
+  networks too.
+- An emptied exclusion, ignored-events or event-values field now means "none"
+  instead of going back to the default.
+- Settings refuses a blocked-networks list that covers your own address, and a
+  form opened before someone else's save no longer puts the old values back.
+- The trend chart can be read with a keyboard and a screen reader.
+- The Console's report item is called "Web Analytics reports", and its figures
+  use the Overview's names.
+- A finished day is rolled up again for five hours after it ends (was three),
+  so late bot verdicts reach it.
+- JSON goes through Elixir's built-in `JSON` module instead of Jason.
+- PhoenixKit core requirement raised to `>= 3.14.1 and < 4.0.0`.
+
+### Fixed
+
+- The hourly pass lost its rollup progress when it was cut off, and one failed
+  step stopped all the later ones. Progress is saved as it goes, and each step
+  fails on its own.
+- A slow day's rollup was cut off at the database pool's 15 seconds.
+- A leave that arrived late pulled the visitor's next hits back into an old
+  visit, and a page opened in a background tab could file its leave under the
+  wrong visit.
+- Two tabs of one page closed together recorded only one exit.
+- "Right now" could end its list early when a few busy visits filled it.
+- The site filter stayed hidden, and couldn't be cleared, when the period had
+  only one site.
+- A sign-up alert could be sent twice on an install with a database prefix.
+- A LiveView rendered from a controller, outside the router, no longer fails
+  when the hook is attached.
+- An oversized report body without a declared length is dropped.
+- The visitor notice names the ad platform's click identifier, and says data
+  is kept until you delete it while automatic deletion is off.
+
 ## 0.13.0 - 2026-12-20
 
 No migration. **Requires PhoenixKit core 3.13.0 or later** (the floor was

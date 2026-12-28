@@ -117,7 +117,7 @@ either.
 
 ```elixir
 # mix.exs
-{:phoenix_kit_web_analytics, "~> 0.13"}
+{:phoenix_kit_web_analytics, "~> 0.14"}
 ```
 
 ```bash
