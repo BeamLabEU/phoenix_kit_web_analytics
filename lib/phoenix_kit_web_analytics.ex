@@ -109,9 +109,8 @@ defmodule PhoenixKitWebAnalytics do
   @impl PhoenixKit.Module
   def version, do: @version
 
-  # Not marked `@impl`: `PhoenixKit.Module` has no such callback; the console's site side
-  # (`PhoenixKitConsole.Agent.Items`, the phoenix_kit_console package) finds it with
-  # `function_exported?/3`.
+  # Not marked `@impl`: `PhoenixKit.Module` has no such callback; the site side of
+  # `phoenix_kit_console` finds it with `function_exported?/3`.
   @doc "What this module can share with a PhoenixKit Console: `PhoenixKitWebAnalytics.ConsoleItems`."
   @spec console_items() :: [map()]
   def console_items, do: PhoenixKitWebAnalytics.ConsoleItems.items()

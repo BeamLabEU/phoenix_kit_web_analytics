@@ -130,11 +130,10 @@ can't, stays optional, and never writes a cookie or storage.
   cards link into the report pages), a console passes none (no links).
 - `console_items.ex` + `console_report.ex` — what a PhoenixKit Console may
   read (`console_items/0`, `console_renderers/0`; not `@impl` — not
-  `PhoenixKit.Module` callbacks: the console's site side, the
-  `phoenix_kit_console` package (`PhoenixKitConsole.Agent.Items`), finds
+  `PhoenixKit.Module` callbacks: `phoenix_kit_console`'s site side finds
   `console_items/0` by `function_exported?/3`, and `console_renderers/0` is
   read by a console app, not core): totals, paths and referring sites only, each item off
-  until the site admin switches it on in Settings → Console (that package's page). The
+  until the site admin switches it on in Settings → Console. The
   Overview as a `:report` item: `answer/1` runs on the site with the
   console's untrusted params (a known period, a custom range read by
   `Reports.custom_range/3` and capped at two years, two switches) and

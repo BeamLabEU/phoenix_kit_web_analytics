@@ -6,10 +6,8 @@ defmodule PhoenixKitWebAnalytics.ConsoleItems do
 
   All of it is **business** data (a member of the console's organisation doesn't see it) and
   none of it names a person: totals, paths and referring sites only. Nothing is sent until the
-  site admin switches an item on in Settings → Console. That page, and the reader that finds
-  `console_items/0` by name (`PhoenixKitConsole.Agent.Items`), come with the
-  `phoenix_kit_console` package, which the host adds; this module does not depend on it, and
-  on a site without it nothing calls these functions.
+  site admin switches an item on in Settings → Console (the page of the
+  `phoenix_kit_console` package, whose site side finds `console_items/0` by name).
 
   The numbers are the ones the admin's reports show, with the same exclusions (bots and the
   site's own traffic left out by the settings), read through `PhoenixKitWebAnalytics.Reports`

@@ -235,8 +235,7 @@ page and the event name are on the linked visit.
 
 ## PhoenixKit Console
 
-A site linked to a PhoenixKit Console (Settings → Console, which the
-`phoenix_kit_console` package adds) can share
+A site linked to a PhoenixKit Console (Settings → Console, from the `phoenix_kit_console` package) can share
 Web Analytics figures with it. Every item is off until the site's
 administrator switches it on there, and none of them names a person: totals,
 paths and referring sites only, marked as business data.
