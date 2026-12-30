@@ -403,6 +403,17 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
 
       {:ok, view, _html} = live(conn, "#{@base}/settings")
       refute has_element?(view, "#web-analytics-hosting-unconfigured")
+
+      # The network's number comes from the geo resolver: without one the
+      # list alone marks nothing.
+      assert has_element?(view, "#web-analytics-hosting-no-resolver")
+
+      Application.put_env(:phoenix_kit_web_analytics, :geo_resolver, __MODULE__)
+      on_exit(fn -> Application.delete_env(:phoenix_kit_web_analytics, :geo_resolver) end)
+
+      {:ok, view, _html} = live(conn, "#{@base}/settings")
+      refute has_element?(view, "#web-analytics-hosting-unconfigured")
+      refute has_element?(view, "#web-analytics-hosting-no-resolver")
     end
 
     test "networks entered in the own-traffic section are saved and shown again",
@@ -439,7 +450,7 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
         |> render_submit(%{"internal_networks" => "0.0.0.0/0"})
 
       assert html =~ "Nothing was saved"
-      assert html =~ "Internal networks (a prefix shorter than /8 for IPv4 or /16 for IPv6"
+      assert html =~ "“Internal networks” (a prefix shorter than /8 for IPv4 or /16 for IPv6"
 
       clear_settings_cache()
       assert PhoenixKitWebAnalytics.Config.internal_networks_raw() == ""

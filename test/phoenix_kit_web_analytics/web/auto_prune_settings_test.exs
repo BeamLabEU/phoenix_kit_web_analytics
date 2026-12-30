@@ -99,4 +99,26 @@ defmodule PhoenixKitWebAnalytics.Web.AutoPruneSettingsTest do
     assert html =~ "“Keep raw events, days”"
     assert html =~ "“Keep recordings, days”"
   end
+
+  test "every refused number is named by its field's label", %{conn: conn} do
+    enable_tracking()
+    {:ok, view, html} = live(conn, @settings)
+
+    refused = %{
+      "session_timeout" => "Visit timeout, minutes",
+      "recording_sample" => "Visitors recorded, %",
+      "alert_max_per_hour" => "Alerts per hour, at most",
+      "admin_network_hours" => "Staff network, hours"
+    }
+
+    saved =
+      view
+      |> element("form[phx-submit='save']")
+      |> render_submit(Map.new(refused, fn {field, _label} -> {field, "-1"} end))
+
+    for {_field, label} <- refused do
+      assert html =~ label
+      assert saved =~ "“#{label}”"
+    end
+  end
 end
