@@ -45,6 +45,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
      # Blocked networks list that covers it is refused at save.
      |> assign(:actor_ip, PhoenixKitWebAnalytics.Tracking.socket_ip(socket))
      |> assign(:forget_running?, false)
+     |> assign(:hosting_configured?, PhoenixKitWebAnalytics.Hosting.configured?())
      |> assign(:consent_draft, nil)
      |> assign(:consent_rev, 0)
      |> load()}
@@ -74,7 +75,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
            socket,
            :error,
            gettext("Nothing was saved. Check: %{fields}.",
-             fields: Enum.map_join(fields, ", ", &field_label/1)
+             fields: Enum.map_join(fields, ", ", &"“#{field_label(&1)}”")
            )
          )}
     end
@@ -187,6 +188,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     {:noreply,
      socket
      |> assign(:forget_running?, false)
+     |> assign(:hosting_configured?, PhoenixKitWebAnalytics.Hosting.configured?())
      |> put_flash(:info, gettext("Removed stored data from %{count} profile(s).", count: count))
      |> load()}
   end
@@ -195,6 +197,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     {:noreply,
      socket
      |> assign(:forget_running?, false)
+     |> assign(:hosting_configured?, PhoenixKitWebAnalytics.Hosting.configured?())
      |> put_flash(:error, gettext("Could not remove stored profile data. Try again."))}
   end
 
@@ -403,9 +406,9 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
     do: gettext("Roll up finished days now? Both ages are 0, so nothing is deleted.")
 
   defp field_label(:session_timeout), do: gettext("Visit timeout")
-  defp field_label(:retention_days), do: gettext("Retention")
+  defp field_label(:retention_days), do: gettext("Keep raw events, days")
   defp field_label(:recording_sample), do: gettext("Visitors recorded")
-  defp field_label(:recording_retention_days), do: gettext("Keep recordings")
+  defp field_label(:recording_retention_days), do: gettext("Keep recordings, days")
   defp field_label(:alert_max_per_hour), do: gettext("Alerts per hour")
   defp field_label(:exclude_paths), do: gettext("Excluded paths")
   defp field_label(:track_api_paths), do: gettext("API requests")
@@ -941,10 +944,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           class="space-y-4 rounded-xl border border-base-300 bg-base-100 p-4"
         >
           <div>
-            <h2 class="text-sm font-semibold">{gettext("Your own traffic")}</h2>
+            <h2 class="text-sm font-semibold">{gettext("Traffic left out")}</h2>
             <p class="text-xs text-base-content/50">
               {gettext(
-                "Visits by the site's own people are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Flagged traffic. Only the mark is stored, never an address."
+                "Visits by the site's own people, and from hosting networks, are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Flagged traffic. Only the mark is stored, never an address."
               )}
             </p>
           </div>
@@ -1054,6 +1057,15 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               {gettext(
                 "Visits from the networks of hosting providers, clouds and VPN services, where bot farms run real browsers from — the networks the app's config lists (hosting_asns, hosting_asn?), or that the geo resolver calls a hosting provider's. Nobody is blocked: a person on a VPN is counted apart, and the reports can show these visits on their own."
               )}
+              <span
+                :if={not @hosting_configured?}
+                id="web-analytics-hosting-unconfigured"
+                class="block mt-1 text-warning"
+              >
+                {gettext(
+                  "Nothing is marked yet: the app's config sets none of hosting_asns, hosting_asn? or hosting_from_resolver, so no network counts as a hosting one."
+                )}
+              </span>
             </:description>
           </.checkbox>
         </section>

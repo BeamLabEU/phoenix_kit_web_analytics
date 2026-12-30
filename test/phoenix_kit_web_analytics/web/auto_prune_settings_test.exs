@@ -85,4 +85,18 @@ defmodule PhoenixKitWebAnalytics.Web.AutoPruneSettingsTest do
     {:ok, view, _html} = live(conn, @settings)
     assert has_element?(view, "#rollup-status.text-warning")
   end
+
+  # The refusal names the field as the form labels it.
+  test "a refused age is named by its field's label", %{conn: conn} do
+    enable_tracking()
+    {:ok, view, _html} = live(conn, @settings)
+
+    html =
+      view
+      |> element("form[phx-submit='save']")
+      |> render_submit(%{"retention_days" => "99999", "recording_retention_days" => "99999"})
+
+    assert html =~ "“Keep raw events, days”"
+    assert html =~ "“Keep recordings, days”"
+  end
 end
