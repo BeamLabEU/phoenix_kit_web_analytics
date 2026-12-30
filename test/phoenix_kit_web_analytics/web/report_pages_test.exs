@@ -377,7 +377,7 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
       enable_tracking()
 
       {:ok, view, html} = live(conn, "#{@base}/settings")
-      assert html =~ "Your own traffic"
+      assert html =~ "Traffic left out"
       assert html =~ "2 networks listed"
       refute html =~ "203.0.113.0"
 
@@ -389,6 +389,31 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
       # Internal network, staff and hosting networks stay left out; staff networks count in.
       assert PhoenixKitWebAnalytics.Config.excluded_flags() == 35
       assert PhoenixKitWebAnalytics.Config.collection_config().admin_network_hours == 12
+    end
+
+    test "Leave out hosting networks says when the app's config marks no network",
+         %{conn: conn} do
+      enable_tracking()
+
+      {:ok, view, _html} = live(conn, "#{@base}/settings")
+      assert has_element?(view, "#web-analytics-hosting-unconfigured")
+
+      Application.put_env(:phoenix_kit_web_analytics, :hosting_asns, [14_061])
+      on_exit(fn -> Application.delete_env(:phoenix_kit_web_analytics, :hosting_asns) end)
+
+      {:ok, view, _html} = live(conn, "#{@base}/settings")
+      refute has_element?(view, "#web-analytics-hosting-unconfigured")
+
+      # The network's number comes from the geo resolver: without one the
+      # list alone marks nothing.
+      assert has_element?(view, "#web-analytics-hosting-no-resolver")
+
+      Application.put_env(:phoenix_kit_web_analytics, :geo_resolver, __MODULE__)
+      on_exit(fn -> Application.delete_env(:phoenix_kit_web_analytics, :geo_resolver) end)
+
+      {:ok, view, _html} = live(conn, "#{@base}/settings")
+      refute has_element?(view, "#web-analytics-hosting-unconfigured")
+      refute has_element?(view, "#web-analytics-hosting-no-resolver")
     end
 
     test "networks entered in the own-traffic section are saved and shown again",
@@ -425,7 +450,7 @@ defmodule PhoenixKitWebAnalytics.Web.ReportPagesTest do
         |> render_submit(%{"internal_networks" => "0.0.0.0/0"})
 
       assert html =~ "Nothing was saved"
-      assert html =~ "Internal networks (a prefix shorter than /8 for IPv4 or /16 for IPv6"
+      assert html =~ "“Internal networks” (a prefix shorter than /8 for IPv4 or /16 for IPv6"
 
       clear_settings_cache()
       assert PhoenixKitWebAnalytics.Config.internal_networks_raw() == ""

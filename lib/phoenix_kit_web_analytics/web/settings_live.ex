@@ -26,6 +26,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
   alias PhoenixKitWebAnalytics.BotSignals
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Consent
+  alias PhoenixKitWebAnalytics.Hosting
   alias PhoenixKitWebAnalytics.InternalTraffic
   alias PhoenixKitWebAnalytics.IpHealth
   alias PhoenixKitWebAnalytics.LiveHook
@@ -45,6 +46,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
      # Blocked networks list that covers it is refused at save.
      |> assign(:actor_ip, PhoenixKitWebAnalytics.Tracking.socket_ip(socket))
      |> assign(:forget_running?, false)
+     |> assign(:hosting_gap, hosting_gap())
      |> assign(:consent_draft, nil)
      |> assign(:consent_rev, 0)
      |> load()}
@@ -74,7 +76,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
            socket,
            :error,
            gettext("Nothing was saved. Check: %{fields}.",
-             fields: Enum.map_join(fields, ", ", &field_label/1)
+             fields: Enum.map_join(fields, ", ", &refused_field/1)
            )
          )}
     end
@@ -402,11 +404,52 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
   defp prune_now_confirm(_events, _recordings),
     do: gettext("Roll up finished days now? Both ages are 0, so nothing is deleted.")
 
-  defp field_label(:session_timeout), do: gettext("Visit timeout")
-  defp field_label(:retention_days), do: gettext("Retention")
-  defp field_label(:recording_sample), do: gettext("Visitors recorded")
-  defp field_label(:recording_retention_days), do: gettext("Keep recordings")
-  defp field_label(:alert_max_per_hour), do: gettext("Alerts per hour")
+  # A refused field as the save message names it: the form's own label, in
+  # quotes (some labels hold a comma), then what is wrong when that is known.
+  defp refused_field(:internal_networks_wide), do: too_wide(:internal_networks)
+  defp refused_field(:internal_networks_long), do: too_long(:internal_networks)
+  defp refused_field(:blocked_networks_wide), do: too_wide(:blocked_networks)
+  defp refused_field(:blocked_networks_long), do: too_long(:blocked_networks)
+
+  defp refused_field(:blocked_networks_self) do
+    gettext(
+      "%{field} (the list covers your own address, so it would block you from this page)",
+      field: quoted_label(:blocked_networks)
+    )
+  end
+
+  defp refused_field(field), do: quoted_label(field)
+
+  defp too_wide(field) do
+    gettext("%{field} (a prefix shorter than /8 for IPv4 or /16 for IPv6 covers too much)",
+      field: quoted_label(field)
+    )
+  end
+
+  defp too_long(field) do
+    gettext("%{field} (at most %{max} characters)",
+      field: quoted_label(field),
+      max: Admin.max_setting_length()
+    )
+  end
+
+  defp quoted_label(field), do: gettext("“%{field}”", field: field_label(field))
+
+  # Why "Leave out hosting networks" can't mark anything as the app is
+  # configured, or nil. The network's number comes from the geo resolver.
+  defp hosting_gap do
+    cond do
+      not Hosting.configured?() -> :networks
+      is_nil(Config.geo_resolver()) -> :resolver
+      true -> nil
+    end
+  end
+
+  defp field_label(:session_timeout), do: gettext("Visit timeout, minutes")
+  defp field_label(:retention_days), do: gettext("Keep raw events, days")
+  defp field_label(:recording_sample), do: gettext("Visitors recorded, %")
+  defp field_label(:recording_retention_days), do: gettext("Keep recordings, days")
+  defp field_label(:alert_max_per_hour), do: gettext("Alerts per hour, at most")
   defp field_label(:exclude_paths), do: gettext("Excluded paths")
   defp field_label(:track_api_paths), do: gettext("API requests")
   defp field_label(:ignore_events), do: gettext("Events not to record")
@@ -424,35 +467,9 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
   defp field_label(:without_consent), do: gettext("Without an answer that allows it")
   defp field_label(:internal_roles), do: gettext("Staff roles")
   defp field_label(:internal_networks), do: gettext("Internal networks")
-
-  defp field_label(:internal_networks_wide),
-    do:
-      gettext(
-        "Internal networks (a prefix shorter than /8 for IPv4 or /16 for IPv6 covers too much)"
-      )
-
-  defp field_label(:internal_networks_long),
-    do: gettext("Internal networks (at most %{max} characters)", max: Admin.max_setting_length())
-
   defp field_label(:admin_network_hours), do: gettext("Staff network, hours")
   defp field_label(:rate_limit), do: gettext("Rate limits")
   defp field_label(:blocked_networks), do: gettext("Blocked networks")
-
-  defp field_label(:blocked_networks_self),
-    do:
-      gettext(
-        "Blocked networks (the list covers your own address, so it would block you from this page)"
-      )
-
-  defp field_label(:blocked_networks_wide),
-    do:
-      gettext(
-        "Blocked networks (a prefix shorter than /8 for IPv4 or /16 for IPv6 covers too much)"
-      )
-
-  defp field_label(:blocked_networks_long),
-    do: gettext("Blocked networks (at most %{max} characters)", max: Admin.max_setting_length())
-
   defp field_label(field), do: field |> Atom.to_string() |> String.replace("_", " ")
 
   attr :report, :map, required: true
@@ -941,10 +958,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
           class="space-y-4 rounded-xl border border-base-300 bg-base-100 p-4"
         >
           <div>
-            <h2 class="text-sm font-semibold">{gettext("Your own traffic")}</h2>
+            <h2 class="text-sm font-semibold">{gettext("Traffic left out")}</h2>
             <p class="text-xs text-base-content/50">
               {gettext(
-                "Visits by the site's own people are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Flagged traffic. Only the mark is stored, never an address."
+                "Visits by the site's own people, and from hosting networks, are stored with a mark and left out of the statistics, alerts and recordings — nothing is deleted. Untick a kind to count it in again; a report shows it all with Flagged traffic. Only the mark is stored, never an address."
               )}
             </p>
           </div>
@@ -1054,6 +1071,24 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               {gettext(
                 "Visits from the networks of hosting providers, clouds and VPN services, where bot farms run real browsers from — the networks the app's config lists (hosting_asns, hosting_asn?), or that the geo resolver calls a hosting provider's. Nobody is blocked: a person on a VPN is counted apart, and the reports can show these visits on their own."
               )}
+              <span
+                :if={@hosting_gap == :networks}
+                id="web-analytics-hosting-unconfigured"
+                class="block mt-1 text-warning"
+              >
+                {gettext(
+                  "Nothing is marked yet: the app's config sets none of hosting_asns, hosting_asn? or hosting_from_resolver, so no network counts as a hosting one."
+                )}
+              </span>
+              <span
+                :if={@hosting_gap == :resolver}
+                id="web-analytics-hosting-no-resolver"
+                class="block mt-1 text-warning"
+              >
+                {gettext(
+                  "The app's config names hosting networks but has no geo_resolver, which is what tells the network a visitor is on: only hits the app sends with their own network can be marked."
+                )}
+              </span>
             </:description>
           </.checkbox>
         </section>

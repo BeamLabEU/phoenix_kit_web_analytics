@@ -623,10 +623,10 @@ can be explained with `config :logger, level: :debug`.
 
 ### Your own traffic
 
-Visits by the site's own people are real traffic, but not the audience. They
-are **stored with a mark and left out** — of every report, the rollups,
-"Right now", alerts and recordings — rather than dropped, so a switch turned
-back brings them back. Three marks (`traffic_flags` on each event, bits of
+Visits by the site's own people are real traffic, but not the audience, and
+neither are most visits from hosting networks. They are **stored with a mark
+and left out** — of every report, the rollups, "Right now", alerts and
+recordings — rather than dropped, so a switch turned back brings them back. Four marks (`traffic_flags` on each event, bits of
 `PhoenixKitWebAnalytics.TrafficFlags`; a hit can carry several):
 
 | Mark | Set when |
@@ -634,6 +634,7 @@ back brings them back. Three marks (`traffic_flags` on each event, bits of
 | **Internal network** | the visitor's address is in one of the networks in the **Internal networks** field of Settings or in `config :phoenix_kit_web_analytics, internal_networks: [...]` |
 | **Site staff** | the signed-in user holds a staff role (`web_analytics_internal_roles`: Owner and Admin by default) — the roles they really hold, whichever one they are acting as |
 | **Staff network** | the visitor's network (an IPv4 address, an IPv6 /64) had a staff member signed in or active within `web_analytics_admin_network_hours` (24 by default) |
+| **Hosting network** | the visitor's network is a hosting provider's, by the app's config — nothing is marked until it says which (see **Hosting networks** under [Bots](#bots)) |
 
 The internal networks come from two places, and both count. Enter them in
 Settings, under **Leave out internal networks**, one per line: an address, or
@@ -677,8 +678,8 @@ for those hours. Count staff networks back in from Settings, or set the
 hours to `0` to stop marking them. The hours are read when a network is
 judged, so shortening them applies to the networks already learnt.
 
-In Settings, each mark has its own **Leave out** switch (all on by default);
-on a report, **Flagged traffic** shows everything for that view, and **Bots**
+In Settings → Traffic left out, each mark has its own **Leave out** switch
+(all on by default); on a report, **Flagged traffic** shows everything for that view, and **Bots**
 shows bot traffic. The rollups hold only unmarked, non-bot traffic, so a
 report that counts any mark in — by a switch in either place — reads its
 period from raw events: days older than the raw-event retention then show no
