@@ -13,6 +13,7 @@ defmodule PhoenixKitWebAnalytics.Web.SessionLive do
 
   import PhoenixKitWebAnalytics.Web.Components
 
+  alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKitWebAnalytics.Paths
   alias PhoenixKitWebAnalytics.Profiles
   alias PhoenixKitWebAnalytics.Recordings
@@ -164,7 +165,9 @@ defmodule PhoenixKitWebAnalytics.Web.SessionLive do
                 else: gettext("Anonymous visitor")}
             </h2>
             <p class="text-sm text-base-content/60">
-              {Calendar.strftime(@summary.started, "%Y-%m-%d %H:%M:%S")} UTC
+              {UtilsDate.for_viewer(@summary.started, assigns[:phoenix_kit_current_scope],
+                seconds: true
+              )}
             </p>
             <.link
               :if={@user_uuid}

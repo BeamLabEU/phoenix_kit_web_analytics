@@ -19,6 +19,7 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
   import PhoenixKitWebAnalytics.Web.Components
 
   alias PhoenixKit.Settings
+  alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKit.Utils.Routes
   alias PhoenixKitWeb.Actor
   alias PhoenixKitWebAnalytics.Admin
@@ -1407,7 +1408,10 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
               {gettext("Oldest event")}
             </div>
             <div class="text-lg font-semibold">
-              {if @storage.oldest, do: Calendar.strftime(@storage.oldest, "%Y-%m-%d"), else: "—"}
+              {UtilsDate.for_viewer(@storage.oldest, assigns[:phoenix_kit_current_scope],
+                as: :date,
+                empty: "—"
+              )}
             </div>
           </div>
           <div>
@@ -1422,14 +1426,20 @@ defmodule PhoenixKitWebAnalytics.Web.SettingsLive do
 
         <form phx-submit="forget_profiles" class="mt-4 flex flex-wrap items-center gap-2">
           <label for="forget-profile-kind" class="text-sm">{gettext("Remove stored profile data")}</label>
-          <select id="forget-profile-kind" name="kind" class="select select-sm select-bordered">
-            <option value="ip">{gettext("IP address")}</option>
-            <option value="user_agent">{gettext("User-Agent")}</option>
-            <option value="headers">{gettext("Request headers")}</option>
-            <option value="network">{gettext("Network")}</option>
-            <option value="signals">{gettext("Device measurements")}</option>
-            <option value="all">{gettext("All visitor profiles")}</option>
-          </select>
+          <.select
+            id="forget-profile-kind"
+            name="kind"
+            value="ip"
+            options={[
+              {gettext("IP address"), "ip"},
+              {gettext("User-Agent"), "user_agent"},
+              {gettext("Request headers"), "headers"},
+              {gettext("Network"), "network"},
+              {gettext("Device measurements"), "signals"},
+              {gettext("All visitor profiles"), "all"}
+            ]}
+            class="select-sm"
+          />
           <button
             type="submit"
             disabled={@forget_running?}
