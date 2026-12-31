@@ -101,12 +101,15 @@ defmodule PhoenixKitWebAnalytics.Migrations do
 
   use Ecto.Migration
 
+  alias PhoenixKit.Migrations.ModuleChain
   alias PhoenixKit.Migrations.Postgres.Helpers
 
   @initial_version 1
   @current_version 11
   @default_prefix "public"
   @version_table "phoenix_kit_web_analytics_events"
+  # A bare-number marker; a table without a readable one reads as version 1.
+  @marker [unmarked_version: 1]
 
   @typedoc """
   Migration options: `:prefix` and `:version`.
@@ -152,23 +155,19 @@ defmodule PhoenixKitWebAnalytics.Migrations do
   Migration-context only — reads via `Ecto.Migration.repo/0`.
   """
   @spec migrated_version(opts()) :: non_neg_integer()
-  def migrated_version(opts \\ []) do
-    opts = with_defaults(opts, @initial_version)
-    read_version(repo(), opts.escaped_prefix)
-  end
+  def migrated_version(opts \\ []),
+    do: ModuleChain.migrated_version(@version_table, opts, @marker)
 
   @doc """
   Runtime-safe version of `migrated_version/1` — uses PhoenixKit's configured
   repo instead of the `Ecto.Migration` `repo()` helper, so it can be called
   from Mix tasks and other non-migration contexts (`mix phoenix_kit.update`).
+  Raises `PhoenixKit.Migrations.ModuleChain.UnreadableError` when the catalog
+  cannot be read, rather than answering 0.
   """
   @spec migrated_version_runtime(opts()) :: non_neg_integer()
-  def migrated_version_runtime(opts \\ []) do
-    opts = with_defaults(opts, @initial_version)
-    read_version(PhoenixKit.RepoHelper.repo(), opts.escaped_prefix)
-  rescue
-    _ -> 0
-  end
+  def migrated_version_runtime(opts \\ []),
+    do: ModuleChain.migrated_version_runtime(@version_table, opts, @marker)
 
   # ── v1 ────────────────────────────────────────────────────────────────────
 
@@ -783,7 +782,7 @@ defmodule PhoenixKitWebAnalytics.Migrations do
   defp record_version(_opts, 0), do: :ok
 
   defp record_version(%{prefix: prefix}, version) do
-    execute("COMMENT ON TABLE #{Helpers.qualify_table(@version_table, prefix)} IS '#{version}'")
+    execute(ModuleChain.version_comment(@version_table, version, [prefix: prefix] ++ @marker))
   end
 
   defp with_defaults(opts, version) do
@@ -791,36 +790,5 @@ defmodule PhoenixKitWebAnalytics.Migrations do
 
     opts
     |> Map.put(:quoted_prefix, inspect(opts.prefix))
-    |> Map.put(:escaped_prefix, String.replace(opts.prefix, "'", "''"))
-  end
-
-  defp read_version(repo, escaped_prefix) do
-    table_exists_query = """
-    SELECT EXISTS (
-      SELECT FROM information_schema.tables
-      WHERE table_name = '#{@version_table}'
-      AND table_schema = '#{escaped_prefix}'
-    )
-    """
-
-    case repo.query(table_exists_query, [], log: false) do
-      {:ok, %{rows: [[true]]}} -> read_comment_version(repo, escaped_prefix)
-      _ -> 0
-    end
-  end
-
-  defp read_comment_version(repo, escaped_prefix) do
-    version_query = """
-    SELECT pg_catalog.obj_description(pg_class.oid, 'pg_class')
-    FROM pg_class
-    LEFT JOIN pg_namespace ON pg_namespace.oid = pg_class.relnamespace
-    WHERE pg_class.relname = '#{@version_table}'
-    AND pg_namespace.nspname = '#{escaped_prefix}'
-    """
-
-    case repo.query(version_query, [], log: false) do
-      {:ok, %{rows: [[version]]}} when is_binary(version) -> String.to_integer(version)
-      _ -> 1
-    end
   end
 end
