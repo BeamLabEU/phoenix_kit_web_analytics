@@ -270,7 +270,9 @@ defmodule PhoenixKitWebAnalytics.Web.NewPagesTest do
 
       assert html =~ "/sessions/#{oldest}"
       refute html =~ "/sessions/#{newest}"
-      refute html =~ "Older"
+      # The last page: "Older" stays in place, disabled, and is no longer a link.
+      refute has_element?(view, "a", "Older")
+      assert has_element?(view, "button[disabled]", "Older")
       assert html =~ "Newer"
     end
 

@@ -35,7 +35,11 @@ defmodule PhoenixKitWebAnalytics.TrafficChartTest do
     html = render_chart([0, 13])
     doc = LazyHTML.from_fragment(html)
 
-    assert doc |> LazyHTML.query("#web-analytics-trend[role=group]") |> Enum.count() == 1
+    assert doc
+           |> LazyHTML.query("[role=group][aria-label='Page views over time']")
+           |> Enum.count() == 1
+
+    assert doc |> LazyHTML.query("svg#web-analytics-trend") |> Enum.count() == 1
     assert doc |> LazyHTML.query("[role=img]") |> Enum.empty?()
 
     points = LazyHTML.query(doc, "[role=list] > [role=listitem]")
@@ -49,7 +53,7 @@ defmodule PhoenixKitWebAnalytics.TrafficChartTest do
            ]
 
     # The figure shows on keyboard focus as on hover (a tap is a hover on a touch screen).
-    assert html =~ "group-focus-visible:block"
+    assert html =~ "group-focus-visible/bar:block"
   end
 
   test "the chart is named after the figure it draws" do
