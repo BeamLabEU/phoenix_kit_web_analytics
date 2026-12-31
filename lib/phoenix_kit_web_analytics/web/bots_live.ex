@@ -24,6 +24,7 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
 
   import PhoenixKitWebAnalytics.Web.Components
 
+  alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKitWebAnalytics.Bots
   alias PhoenixKitWebAnalytics.BotScore
   alias PhoenixKitWebAnalytics.Config
@@ -211,9 +212,6 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
   defp short(hash) when is_binary(hash), do: String.slice(hash, 0, 10)
   defp short(_hash), do: nil
 
-  defp seen(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M")
-  defp seen(_at), do: "—"
-
   defp network_label(profile) do
     [profile.asn && "AS#{profile.asn}", profile.network]
     |> Enum.filter(&is_binary/1)
@@ -368,16 +366,15 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
 
       <div :if={@total > 0} class="space-y-3">
         <div class="flex flex-wrap items-center gap-2">
-          <div id="bots-views" role="tablist" class="tabs tabs-box tabs-sm">
-            <.link
-              :for={view <- @views}
-              role="tab"
-              patch={to(@filter, view, [])}
-              class={["tab", @view == view && "tab-active"]}
-            >
-              {view_label(view)}
-            </.link>
-          </div>
+          <.nav_tabs
+            id="bots-views"
+            size={:sm}
+            active_tab={to_string(@view)}
+            tabs={
+              for view <- @views,
+                  do: %{id: to_string(view), label: view_label(view), patch: to(@filter, view, [])}
+            }
+          />
           <.link
             :for={{key, label, value} <- @narrowed}
             patch={to(@filter, @view, [{key, nil}])}
@@ -394,20 +391,30 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
           id="bots-visitors"
           class="overflow-x-auto rounded-xl border border-base-300 bg-base-100"
         >
-          <table class="table table-sm">
-            <thead>
-              <tr>
-                <th>{gettext("Score")}</th>
-                <th>{gettext("Visitor")}</th>
-                <th>{gettext("Why")}</th>
-                <th>{gettext("Last seen")}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr :for={visitor <- @visitors} id={"bot-#{visitor.visitor_id}"} class="align-top">
-                <td><.bot_score_badge score={visitor.bot_score} /></td>
-                <td class="max-w-md space-y-0.5">
+          <.table_default id="bots-visitors-table" size="sm" fit wrapper_class="overflow-x-auto">
+            <.table_default_header>
+              <.table_default_row>
+                <.table_default_header_cell priority={2}>
+                  {gettext("Score")}
+                </.table_default_header_cell>
+                <.table_default_header_cell lead>{gettext("Visitor")}</.table_default_header_cell>
+                <.table_default_header_cell priority={3}>{gettext("Why")}</.table_default_header_cell>
+                <.table_default_header_cell priority={1}>
+                  {gettext("Last seen")}
+                </.table_default_header_cell>
+                <.table_default_header_cell></.table_default_header_cell>
+              </.table_default_row>
+            </.table_default_header>
+            <.table_default_body>
+              <.table_default_row
+                :for={visitor <- @visitors}
+                id={"bot-#{visitor.visitor_id}"}
+                class="align-top"
+              >
+                <.table_default_cell>
+                  <.bot_score_badge score={visitor.bot_score} />
+                </.table_default_cell>
+                <.table_default_cell lead class="max-w-md space-y-0.5">
                   <div class="flex flex-wrap items-baseline gap-x-2 font-mono text-xs">
                     <.link
                       :if={visitor.ip}
@@ -449,10 +456,16 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
                   >
                     {visitor.user_agent}
                   </div>
-                </td>
-                <td class="max-w-sm"><.bot_reasons reasons={visitor.bot_reasons} /></td>
-                <td class="whitespace-nowrap text-xs tabular-nums">{seen(visitor.last_seen_at)}</td>
-                <td>
+                </.table_default_cell>
+                <.table_default_cell class="max-w-sm">
+                  <.bot_reasons reasons={visitor.bot_reasons} />
+                </.table_default_cell>
+                <.table_default_cell class="whitespace-nowrap text-xs tabular-nums">
+                  {UtilsDate.for_viewer(visitor.last_seen_at, assigns[:phoenix_kit_current_scope],
+                    empty: "—"
+                  )}
+                </.table_default_cell>
+                <.table_default_cell>
                   <.link
                     :if={@sessions[visitor.visitor_id]}
                     navigate={Paths.session(@sessions[visitor.visitor_id])}
@@ -460,10 +473,10 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
                   >
                     {gettext("Latest visit")}
                   </.link>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </.table_default_cell>
+              </.table_default_row>
+            </.table_default_body>
+          </.table_default>
           <p :if={@visitors == []} class="p-6 text-center text-sm text-base-content/60">
             {gettext("No visitors match.")}
           </p>
@@ -474,19 +487,27 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
           id="bots-groups"
           class="overflow-x-auto rounded-xl border border-base-300 bg-base-100"
         >
-          <table class="table table-sm">
-            <thead>
-              <tr>
-                <th>{key_header(@view)}</th>
-                <th class="text-right">{gettext("Visitors")}</th>
-                <th class="text-right">{gettext("Likely bots")}</th>
-                <th>{gettext("Highest score")}</th>
-                <th>{gettext("Last seen")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr :for={group <- @groups} class="align-top">
-                <td class="max-w-lg">
+          <.table_default id="bots-groups-table" size="sm" fit wrapper_class="overflow-x-auto">
+            <.table_default_header>
+              <.table_default_row>
+                <.table_default_header_cell lead>{key_header(@view)}</.table_default_header_cell>
+                <.table_default_header_cell class="text-right">
+                  {gettext("Visitors")}
+                </.table_default_header_cell>
+                <.table_default_header_cell class="text-right" priority={1}>
+                  {gettext("Likely bots")}
+                </.table_default_header_cell>
+                <.table_default_header_cell priority={3}>
+                  {gettext("Highest score")}
+                </.table_default_header_cell>
+                <.table_default_header_cell priority={2}>
+                  {gettext("Last seen")}
+                </.table_default_header_cell>
+              </.table_default_row>
+            </.table_default_header>
+            <.table_default_body>
+              <.table_default_row :for={group <- @groups} class="align-top">
+                <.table_default_cell lead class="max-w-lg">
                   <.link
                     patch={narrow_to(@filter, @view, group.key)}
                     class="link-hover link font-mono text-xs"
@@ -500,14 +521,24 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
                   >
                     {group.label}
                   </div>
-                </td>
-                <td class="text-right tabular-nums">{format_number(group.visitors)}</td>
-                <td class="text-right tabular-nums">{format_number(group.likely)}</td>
-                <td><.bot_score_badge score={group.top_score} /></td>
-                <td class="whitespace-nowrap text-xs tabular-nums">{seen(group.last_seen_at)}</td>
-              </tr>
-            </tbody>
-          </table>
+                </.table_default_cell>
+                <.table_default_cell class="text-right tabular-nums">
+                  {format_number(group.visitors)}
+                </.table_default_cell>
+                <.table_default_cell class="text-right tabular-nums">
+                  {format_number(group.likely)}
+                </.table_default_cell>
+                <.table_default_cell>
+                  <.bot_score_badge score={group.top_score} />
+                </.table_default_cell>
+                <.table_default_cell class="whitespace-nowrap text-xs tabular-nums">
+                  {UtilsDate.for_viewer(group.last_seen_at, assigns[:phoenix_kit_current_scope],
+                    empty: "—"
+                  )}
+                </.table_default_cell>
+              </.table_default_row>
+            </.table_default_body>
+          </.table_default>
           <p :if={@groups == []} class="p-6 text-center text-sm text-base-content/60">
             {gettext("Nothing to group by.")} {needs(@view)}
           </p>
