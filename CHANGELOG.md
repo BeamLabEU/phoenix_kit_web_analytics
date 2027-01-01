@@ -3,6 +3,42 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.15.0 - 2027-01-01
+
+No migration. **Requires PhoenixKit core 3.15.0 or later** (the floor was
+3.14.1): update both together, `mix deps.update phoenix_kit
+phoenix_kit_web_analytics`.
+
+### Changed
+
+- **Times are in the viewer's time zone**, written in the site's date and time
+  format: Sessions, Right now, a visit's page, Events, Bots, Rate limits and
+  the oldest event in Settings. They were UTC. Report periods, chart days and
+  daily totals are still UTC days, so an event near midnight can show under
+  the neighbouring day.
+- The Events feed shows the date of an event that isn't from today.
+- The trend chart, the stat tiles, the "Newer" / "Older" pager, the tabs on
+  Bots and Right now and the tables on Bots are drawn with core's components.
+  The (i) of a tile is now before its label, and a pager with no further page
+  shows the button disabled instead of hiding it.
+- On a narrow screen the Bots tables drop their least important columns; a
+  visitor's score and reasons always stay.
+- Settings → **Traffic left out** is the new name of the section that holds
+  the site's own people and hosting networks. "Leave out hosting networks"
+  says when nothing can be marked yet: no networks configured, or no
+  `geo_resolver` to tell a visit's network.
+- PhoenixKit core requirement raised to `>= 3.15.0 and < 4.0.0`.
+
+### Fixed
+
+- **`mix phoenix_kit.update` no longer takes an unreadable database for a
+  missing install.** A failed read of the installed version, or a database
+  role without rights on the table, counted as "not installed" and got a
+  migration from version 1, whose rollback drops the tables. A failed read is
+  now reported as an error, and the table is found whatever the role's rights.
+- A refused Settings save names each field exactly as the form labels it, with
+  the reason after it.
+
 ## 0.14.0 - 2026-12-28
 
 No migration. **Requires PhoenixKit core 3.14.1 or later** (the floor was
