@@ -11,15 +11,15 @@ defmodule PhoenixKitWebAnalytics.CorePinConformanceTest do
   newer core minor gets an unsolvable dependency set — and nothing in this
   repo's own test run would notice.
 
-  The requirement is `>= 3.14.1 and < 4.0.0`: the floor is the core this
+  The requirement is `>= 3.15.0 and < 4.0.0`: the floor is the core this
   module is built and tested against. It calls `Scope.held_roles/1`,
   `PhoenixKit.Admin.Events.subscribe_to_sessions/0` and
   `subscribe_to_users/0` directly, which need 3.5.0 or later. The
   ceiling is open through every core 3.x.
   """
 
-  @floor "3.14.1"
-  @must_admit ["3.14.1", "3.14.2", "3.15.0", "3.99.0"]
+  @floor "3.15.0"
+  @must_admit ["3.15.0", "3.15.1", "3.16.0", "3.99.0"]
   @must_reject [
     "2.0.0",
     "2.65.0",
@@ -30,6 +30,7 @@ defmodule PhoenixKitWebAnalytics.CorePinConformanceTest do
     "3.13.0",
     "3.13.9",
     "3.14.0",
+    "3.14.1",
     "4.0.0"
   ]
 

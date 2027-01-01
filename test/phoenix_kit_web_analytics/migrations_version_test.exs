@@ -16,7 +16,6 @@ defmodule PhoenixKitWebAnalytics.MigrationsVersionTest do
   alias PhoenixKitWebAnalytics.Test.Repo, as: VersionRepo
 
   @moduletag :integration
-  @moduletag :needs_unreleased_core
 
   @prefix "pk_mc_version_test"
   @table "phoenix_kit_web_analytics_events"
