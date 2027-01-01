@@ -85,9 +85,10 @@ defmodule PhoenixKitWebAnalytics.MixProject do
     [
       # PhoenixKit provides the Module behaviour, Settings API, RepoHelper, the
       # admin shell, and `PhoenixKit.Migrations.Postgres.Helpers` (used by the
-      # migration coordinator). Floor 3.14.1, the ecosystem-wide
-      # minimum; ceiling open through every core 3.x.
-      pk_dep(:phoenix_kit, ">= 3.14.1 and < 4.0.0"),
+      # migration coordinator). Floor 3.15.0; ceiling open through every core 3.x.
+      # 3.15.0 is the first core with `PhoenixKit.Migrations.ModuleChain`, the shared
+      # migration-version reader `PhoenixKit<Module>.Migrations` goes through.
+      pk_dep(:phoenix_kit, ">= 3.15.0 and < 4.0.0"),
 
       # Admin LiveViews.
       {:phoenix_live_view, "~> 1.1"},

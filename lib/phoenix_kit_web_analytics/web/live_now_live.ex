@@ -185,26 +185,15 @@ defmodule PhoenixKitWebAnalytics.Web.LiveNowLive do
           </p>
         </:info>
         <:actions>
-          <div role="tablist" class="tabs tabs-box tabs-xs">
-            <button
-              type="button"
-              role="tab"
-              phx-click="open_tab"
-              phx-value-tab="visitors"
-              class={["tab", @open_tab == "visitors" && "tab-active"]}
-            >
-              {gettext("Each visitor")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              phx-click="open_tab"
-              phx-value-tab="pages"
-              class={["tab", @open_tab == "pages" && "tab-active"]}
-            >
-              {gettext("By page")}
-            </button>
-          </div>
+          <.nav_tabs
+            size={:xs}
+            active_tab={@open_tab}
+            on_change="open_tab"
+            tabs={[
+              %{id: "visitors", label: gettext("Each visitor")},
+              %{id: "pages", label: gettext("By page")}
+            ]}
+          />
         </:actions>
 
         <.empty_state

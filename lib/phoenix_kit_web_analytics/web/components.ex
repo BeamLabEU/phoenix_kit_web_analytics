@@ -6,24 +6,28 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   ## The charts are CSS, not JavaScript
 
   A module whose whole premise is "no client-side weight on your pages" would
-  be a strange place to pull in a charting library for its own admin. Every
-  visual here is `div`s with a percentage height or width — themed by daisyUI
-  variables, responsive without a resize listener, and readable in both light
-  and dark themes with no configuration. Values are exposed through `title`
-  attributes, so hovering still tells you the exact number.
+  be a strange place to pull in a charting library for its own admin. The
+  trend chart is core's server-rendered `bar_chart` (SVG bars, an HTML
+  readout); the rest is `div`s with a percentage height or width — themed by
+  daisyUI variables, responsive without a resize listener, and readable in
+  both light and dark themes with no configuration.
   """
 
   use Phoenix.Component
   use Gettext, backend: PhoenixKitWebAnalytics.Gettext
 
+  import PhoenixKitWeb.Components.Core.Chart, only: [bar_chart: 1]
   import PhoenixKitWeb.Components.Core.DateInput, only: [date_input: 1]
   import PhoenixKitWeb.Components.Core.EmptyState
   import PhoenixKitWeb.Components.Core.Icon
+  import PhoenixKitWeb.Components.Core.Pagination, only: [cursor_pager: 1]
   import PhoenixKitWeb.Components.Core.PopoverPanel
   import PhoenixKitWeb.Components.Core.Select
+  import PhoenixKitWeb.Components.Core.StatCard, only: [stat_card: 1]
   import PhoenixKitWeb.Components.Core.StatusDot
   import PhoenixKitWeb.Components.Core.TableDefault
 
+  alias PhoenixKit.Utils.Number
   alias PhoenixKitWebAnalytics.Reports
 
   @doc """
@@ -329,37 +333,33 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
 
   def stat_tile(assigns) do
     ~H"""
-    <div id={@id} class="rounded-xl border border-base-300 bg-base-100 p-4">
-      <div class="flex items-center gap-1 text-xs uppercase tracking-wide text-base-content/50">
-        <span>{@label}</span>
-        <.info_tip :if={@info != []} id={"#{@id}-info"} title={@label} align={@info_align}>
-          {render_slot(@info)}
-        </.info_tip>
-      </div>
-      <div class="mt-1 flex items-baseline gap-2">
-        <span class="text-2xl font-semibold tabular-nums">{@value}</span>
-        <span :if={@delta} class={["text-xs font-medium", delta_class(@delta, @delta_good)]}>
-          {format_delta(@delta, @delta_unit)}
-        </span>
-      </div>
+    <div id={@id}>
+      <.stat_card
+        variant="plain"
+        rounded="xl"
+        title={@label}
+        value={@value}
+        delta={@delta}
+        delta_good={@delta_good}
+        delta_unit={@delta_unit}
+        info_align={@info_align}
+      >
+        <:info :if={@info != []}>{render_slot(@info)}</:info>
+      </.stat_card>
     </div>
     """
   end
 
   @doc """
-  The trend chart: server-rendered HTML bars, one column per bucket, over a
-  vertical scale in round steps (`0, 5, 10, 15`) with gridlines, and dates in
-  a row beneath it that uses the same slot widths, so every date sits under
-  its bar. Only every few buckets are labelled (at most about seven), which
-  keeps a month of days readable on a phone. Hovering anywhere over a
-  column, an empty day included, shows its exact date and count at once (a
-  CSS hover, no JavaScript). Each column is also a list item named with its
-  date and count, and a day with traffic is a Tab stop that shows its figure
-  on keyboard focus, so a keyboard and a screen reader reach the same
-  figures; the axis labels are hidden from screen readers.
-
-  Not core's `bar_chart`: its per-bar SVG `<title>` shows only after the
-  browser's tooltip delay and only over a bar, never over an empty day.
+  The trend chart: core's `bar_chart` with its overlay readout, one column
+  per bucket, over a vertical scale in round steps (`0, 5, 10, 15`) with
+  gridlines, and dates in a row beneath it, every date under its bar. Only
+  every few buckets are labelled (at most about seven, counted from the
+  latest), which keeps a month of days readable on a phone. Hovering
+  anywhere over a column, an empty day included, shows its exact date and
+  count at once (a CSS hover, no JavaScript). Each column is also a list
+  item named with its date and count, and a day with traffic is a Tab stop
+  that shows its figure on keyboard focus.
   """
   attr :id, :string, default: "web-analytics-trend"
   attr :series, :list, required: true
@@ -377,7 +377,8 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         Enum.map(assigns.series, fn point ->
           %{
             label: bucket_label(point.bucket, assigns.bucket),
-            value: Map.get(point, assigns.metric)
+            # A missing or negative count draws as an empty day.
+            value: max(Map.get(point, assigns.metric) || 0, 0)
           }
         end)
       )
@@ -390,128 +391,31 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
           if rem(n - 1 - i, every) == 0, do: tick_label(point.bucket, assigns.bucket)
         end)
       )
-      |> assign(:slot, if(n > 0, do: 100 / n, else: 100))
-      |> assign_y_axis()
 
     ~H"""
     <.empty_state
-      :if={@series == [] or Enum.all?(@data, &(&1.value in [0, nil]))}
+      :if={Enum.all?(@data, &(&1.value == 0))}
       title={gettext("No traffic in this period yet.")}
       icon="hero-chart-bar"
       class="py-10 px-6"
     />
 
-    <div
-      :if={@series != [] and Enum.any?(@data, &(&1.value not in [0, nil]))}
-      id={@id}
-      role="group"
-      aria-label={chart_label(@metric)}
-    >
-      <div class="flex gap-2">
-        <%!-- The vertical axis: round figures from 0 to the top of the scale. --%>
-        <div
-          class="relative h-40 w-10 shrink-0 text-[11px] text-base-content/50 tabular-nums"
-          aria-hidden="true"
-        >
-          <span
-            :for={tick <- @y_ticks}
-            class="absolute right-0 -translate-y-1/2 leading-none"
-            style={"top: #{100 - tick.percent}%"}
-          >
-            {format_number(tick.value)}
-          </span>
-        </div>
-        <div class="relative h-40 min-w-0 flex-1">
-          <div
-            :for={tick <- @y_ticks}
-            class={[
-              "absolute inset-x-0 border-t",
-              if(tick.value == 0, do: "border-base-300", else: "border-dashed border-base-200")
-            ]}
-            style={"top: #{100 - tick.percent}%"}
-          >
-          </div>
-          <%!-- One column per bucket, the whole height, so hovering anywhere above a day
-               (even an empty one) shows its figure at once; a tap does on a touch
-               screen. Keyboard focus shows it too (`focus-visible`, so a column
-               clicked earlier keeps no second tooltip open beside the hovered
-               one); empty days are skipped by Tab, so
-               a long period is not a hundred stops. Every column is named with
-               its date and count for a screen reader. --%>
-          <div class="absolute inset-0 flex items-end" role="list">
-            <div
-              :for={point <- @data}
-              role="listitem"
-              tabindex={if point.value not in [0, nil], do: "0"}
-              aria-label={"#{point.label}: #{format_number(point.value || 0)} #{metric_label(@metric, point.value || 0)}"}
-              data-chart-point
-              class="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px outline-none hover:bg-base-200/60 focus-visible:bg-base-200/60 focus-visible:ring-2 focus-visible:ring-primary/60"
-            >
-              <div
-                class="relative w-full max-w-12 rounded-t bg-primary/70 transition-colors group-hover:bg-primary group-focus-visible:bg-primary"
-                style={"height: #{bar_percent(point.value, @y_top)}%"}
-              >
-                <div
-                  aria-hidden="true"
-                  class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-neutral px-2 py-1 text-xs text-neutral-content shadow group-hover:block group-focus-visible:block"
-                >
-                  <div class="text-neutral-content/70">{point.label}</div>
-                  <div class="font-semibold tabular-nums">
-                    {format_number(point.value || 0)} {metric_label(@metric, point.value || 0)}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="mt-1 flex pl-12 text-[11px] text-base-content/50 tabular-nums" aria-hidden="true">
-        <span
-          :for={tick <- @ticks}
-          class="overflow-visible whitespace-nowrap text-center"
-          style={"width: #{@slot}%"}
-        >
-          {tick}
-        </span>
-      </div>
+    <div :if={Enum.any?(@data, &(&1.value != 0))} class="h-44">
+      <.bar_chart
+        id={@id}
+        data={@data}
+        hover={:overlay}
+        focusable
+        x_labels={@ticks}
+        y_axis
+        y_format={&format_number/1}
+        value_format={&"#{format_number(&1)} #{metric_label(@metric, &1)}"}
+        aria_label={chart_label(@metric)}
+        class="text-primary"
+      />
     </div>
     """
   end
-
-  # A round top for the scale and four steps up to it (0, 5, 10, 15, 20 …).
-  defp assign_y_axis(assigns) do
-    max =
-      assigns.data
-      |> Enum.map(&max(&1.value || 0, 0))
-      |> Enum.max(fn -> 0 end)
-
-    step = nice_step(max / 4)
-    top = max(step * ceil(max / step), step)
-
-    ticks =
-      for i <- 0..round(top / step),
-          do: %{value: i * step, percent: i * step / top * 100}
-
-    assigns |> assign(:y_top, top) |> assign(:y_ticks, ticks)
-  end
-
-  defp nice_step(raw) when raw <= 1, do: 1
-
-  # Counts are whole numbers, so is every step: 2.5 only from 25 up.
-  defp nice_step(raw) do
-    magnitude = :math.pow(10, floor(:math.log10(raw)))
-
-    [1, 2, 2.5, 5, 10]
-    |> Enum.map(&(&1 * magnitude))
-    |> Enum.filter(&(&1 == trunc(&1)))
-    |> Enum.find(&(&1 >= raw))
-    |> trunc()
-  end
-
-  defp bar_percent(value, top) when is_number(value) and value > 0 and top > 0,
-    do: Float.round(value / top * 100, 2)
-
-  defp bar_percent(_value, _top), do: 0
 
   defp chart_label(:visitors), do: gettext("Visitors over time")
   defp chart_label(_metric), do: gettext("Page views over time")
@@ -631,59 +535,19 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
 
   def pager(assigns) do
     ~H"""
-    <div
+    <.cursor_pager
       :if={@newer? or @older? or @summary}
-      class="flex items-center justify-between gap-2 border-t border-base-200 px-4 py-2"
+      has_prev={@newer?}
+      has_next={@older?}
+      prev_path={@newer_path}
+      next_path={@older_path}
+      on_prev={@newer_event}
+      on_next={@older_event}
+      labels={:newer_older}
+      class="border-t border-base-200 px-4 py-2"
     >
-      <.pager_button
-        enabled={@newer?}
-        event={@newer_event}
-        path={@newer_path}
-        icon="hero-chevron-left"
-        label={gettext("Newer")}
-      />
-      <span class="text-xs text-base-content/50">{@summary}</span>
-      <.pager_button
-        enabled={@older?}
-        event={@older_event}
-        path={@older_path}
-        icon="hero-chevron-right"
-        label={gettext("Older")}
-        icon_after
-      />
-    </div>
-    """
-  end
-
-  attr :enabled, :boolean, required: true
-  attr :event, :string, default: nil
-  attr :path, :string, default: nil
-  attr :icon, :string, required: true
-  attr :label, :string, required: true
-  attr :icon_after, :boolean, default: false
-
-  defp pager_button(assigns) do
-    ~H"""
-    <span :if={not @enabled} class="w-20"></span>
-    <.link :if={@enabled and @path} patch={@path} class="btn btn-ghost btn-xs gap-1">
-      <.icon :if={not @icon_after} name={@icon} class="h-3 w-3" />{@label}<.icon
-        :if={@icon_after}
-        name={@icon}
-        class="h-3 w-3"
-      />
-    </.link>
-    <button
-      :if={@enabled and is_nil(@path)}
-      type="button"
-      phx-click={@event}
-      class="btn btn-ghost btn-xs gap-1"
-    >
-      <.icon :if={not @icon_after} name={@icon} class="h-3 w-3" />{@label}<.icon
-        :if={@icon_after}
-        name={@icon}
-        class="h-3 w-3"
-      />
-    </button>
+      {@summary}
+    </.cursor_pager>
     """
   end
 
@@ -1306,18 +1170,8 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   def format_number(nil), do: "—"
   def format_number(value) when is_float(value), do: value |> round() |> format_number()
 
-  def format_number(value) when is_integer(value) and value < 0,
-    do: "-" <> format_number(-value)
-
-  def format_number(value) when is_integer(value) do
-    value
-    |> Integer.to_string()
-    |> String.graphemes()
-    |> Enum.reverse()
-    |> Enum.chunk_every(3)
-    |> Enum.map_join(",", &Enum.join/1)
-    |> String.reverse()
-  end
+  # Core's grouping, the sign before the digits ("-1,234").
+  def format_number(value) when is_integer(value), do: Number.format(value, [])
 
   def format_number(_value), do: "—"
 
@@ -1413,18 +1267,4 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   defp tick_label(%DateTime{} = bucket, :month), do: Calendar.strftime(bucket, "%m.%Y")
   defp tick_label(%DateTime{} = bucket, _), do: Calendar.strftime(bucket, "%d.%m")
   defp tick_label(other, _bucket), do: to_string(other)
-
-  defp format_delta(delta, :percent) when delta > 0, do: "+#{Float.round(delta, 1)}%"
-  defp format_delta(delta, :percent), do: "#{Float.round(delta / 1, 1)}%"
-
-  defp format_delta(delta, :pp) when delta > 0,
-    do: "+" <> gettext("%{value} pp", value: Float.round(delta, 1))
-
-  defp format_delta(delta, :pp), do: gettext("%{value} pp", value: Float.round(delta / 1, 1))
-
-  defp delta_class(delta, good) do
-    improving? = (good == :up and delta >= 0) or (good == :down and delta <= 0)
-
-    if improving?, do: "text-success", else: "text-error"
-  end
 end

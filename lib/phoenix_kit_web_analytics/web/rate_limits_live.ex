@@ -16,6 +16,7 @@ defmodule PhoenixKitWebAnalytics.Web.RateLimitsLive do
 
   import PhoenixKitWebAnalytics.Web.Components
 
+  alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKitWebAnalytics.Paths
   alias PhoenixKitWebAnalytics.RateLimit
 
@@ -213,7 +214,7 @@ defmodule PhoenixKitWebAnalytics.Web.RateLimitsLive do
           <.table_default_body>
             <.table_default_row :for={denial <- @status.denials}>
               <.table_default_cell class="whitespace-nowrap text-base-content/60">
-                {Calendar.strftime(denial.at, "%Y-%m-%d %H:%M:%S")}
+                {UtilsDate.for_viewer(denial.at, assigns[:phoenix_kit_current_scope], seconds: true)}
               </.table_default_cell>
               <.table_default_cell class="font-mono text-xs">
                 {rule_label(denial.rule)}
