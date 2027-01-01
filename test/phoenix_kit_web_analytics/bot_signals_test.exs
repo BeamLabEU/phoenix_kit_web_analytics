@@ -430,10 +430,22 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
       assert Enum.all?(reasons(), &(&1 == {false, nil}))
     end
 
+    # About two hours ago, with the ten minutes after it on the same UTC day:
+    # the visitor ID rotates at midnight, so a pair of hits across it (a run
+    # between 01:50 and 02:00 UTC) is two visitors, never one visit.
+    defp opened_same_day do
+      opened = hours_ago(2)
+      later = DateTime.add(opened, 600, :second)
+
+      if DateTime.to_date(opened) == DateTime.to_date(later),
+        do: opened,
+        else: DateTime.add(opened, -600, :second)
+    end
+
     # The page view the hook recovers for a page Chrome served from its
     # prefetch cache arrived over a live socket.
     test "REGRESSION: a page view recovered on a live connect proves JavaScript" do
-      opened = hours_ago(2)
+      opened = opened_same_day()
       {:ok, view} = Collector.track(hit(%{inserted_at: opened, metadata: %{"lv" => true}}))
       assert BotSignals.judge_no_js() == 1
 
@@ -480,12 +492,13 @@ defmodule PhoenixKitWebAnalytics.BotSignalsTest do
     end
 
     test "a flagged visit's next page view is kept (flagged), not dropped, with bot traffic off" do
-      {:ok, _} = Collector.track(hit(%{inserted_at: hours_ago(2), metadata: %{"lv" => true}}))
+      opened = opened_same_day()
+      {:ok, _} = Collector.track(hit(%{inserted_at: opened, metadata: %{"lv" => true}}))
       assert BotSignals.judge_no_js() == 1
 
       # The visitor is back within the visit's window: a plain page load,
       # before its live connection reports in.
-      {:ok, next} = Collector.track(hit(%{inserted_at: DateTime.add(hours_ago(2), 600, :second)}))
+      {:ok, next} = Collector.track(hit(%{inserted_at: DateTime.add(opened, 600, :second)}))
 
       assert next.is_bot and next.metadata["bot"] == "no_js"
       assert Repo.aggregate(Event, :count) == 2
