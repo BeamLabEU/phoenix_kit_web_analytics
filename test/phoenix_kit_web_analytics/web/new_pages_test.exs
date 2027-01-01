@@ -719,6 +719,30 @@ defmodule PhoenixKitWebAnalytics.Web.NewPagesTest do
       refute has_element?(view, "#bots-visitors")
     end
 
+    test "never drops the score or the reasons, nor squeezes them", %{conn: conn} do
+      scrapers()
+      {:ok, view, _html} = live(conn, "#{@base}/bots")
+
+      # Only "Last seen" may go when the table is too wide for the page.
+      assert has_element?(view, "#bots-visitors th[data-col-priority]", "Last seen")
+      refute has_element?(view, "#bots-visitors th[data-col-priority]", "Why")
+      refute has_element?(view, "#bots-visitors th[data-col-priority]", "Score")
+
+      # Packed, every column but the lead one is as wide as its longest word.
+      html = view |> element("#bots-visitors") |> render()
+      refute html =~ "w-px"
+    end
+
+    test "the tiles explain themselves in the page's own popover", %{conn: conn} do
+      scrapers()
+      {:ok, view, _html} = live(conn, "#{@base}/bots")
+
+      # Core's tip is 16rem wide on a phone too, and widened the page.
+      assert has_element?(view, "#bots-stat-likely #bots-stat-likely-info", "Likely bots")
+      assert has_element?(view, "#bots-stat-likely button[aria-label*='Likely bots']")
+      refute has_element?(view, "#bots-stat-likely .dropdown-content")
+    end
+
     test "lists visitors with their score and reasons, the likeliest first", %{conn: conn} do
       scrapers()
       person = bot_profile(%{ip: "198.51.100.7", user_agent: @ua})

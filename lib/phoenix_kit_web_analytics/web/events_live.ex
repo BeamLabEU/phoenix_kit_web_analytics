@@ -16,7 +16,6 @@ defmodule PhoenixKitWebAnalytics.Web.EventsLive do
 
   import PhoenixKitWebAnalytics.Web.Components
 
-  alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKitWebAnalytics.Config
   alias PhoenixKitWebAnalytics.Paths
   alias PhoenixKitWebAnalytics.Reports
@@ -265,10 +264,7 @@ defmodule PhoenixKitWebAnalytics.Web.EventsLive do
           <.table_default_body>
             <.table_default_row :for={hit <- @feed}>
               <.table_default_cell class="whitespace-nowrap text-base-content/60">
-                {UtilsDate.for_viewer(hit.inserted_at, assigns[:phoenix_kit_current_scope],
-                  as: :time,
-                  seconds: true
-                )}
+                {format_time(hit.inserted_at, nil, assigns[:phoenix_kit_current_scope])}
               </.table_default_cell>
               <.table_default_cell class="max-w-xs truncate">
                 <.hit_summary hit={hit} />

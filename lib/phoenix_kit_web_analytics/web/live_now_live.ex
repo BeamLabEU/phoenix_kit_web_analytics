@@ -297,7 +297,13 @@ defmodule PhoenixKitWebAnalytics.Web.LiveNowLive do
             )}
           </p>
         </:info>
-        <.sessions_table sessions={@recent} names={@names} now={@now} id="recent-visits" />
+        <.sessions_table
+          id="recent-visits"
+          sessions={@recent}
+          names={@names}
+          now={@now}
+          viewer={assigns[:phoenix_kit_current_scope]}
+        />
         <.pager
           :if={@recent != [] or @recent_history != []}
           newer?={@recent_history != []}

@@ -391,14 +391,22 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
           id="bots-visitors"
           class="overflow-x-auto rounded-xl border border-base-300 bg-base-100"
         >
-          <.table_default id="bots-visitors-table" size="sm" fit wrapper_class="overflow-x-auto">
+          <%!-- `fit_pack={false}`: packing squeezes "Why" to one word a line. Only
+               "Last seen" may go; the score and the reasons are what the page is for. --%>
+          <.table_default
+            id="bots-visitors-table"
+            size="sm"
+            fit
+            fit_pack={false}
+            wrapper_class="overflow-x-auto"
+          >
             <.table_default_header>
               <.table_default_row>
-                <.table_default_header_cell priority={2}>
-                  {gettext("Score")}
-                </.table_default_header_cell>
+                <.table_default_header_cell>{gettext("Score")}</.table_default_header_cell>
                 <.table_default_header_cell lead>{gettext("Visitor")}</.table_default_header_cell>
-                <.table_default_header_cell priority={3}>{gettext("Why")}</.table_default_header_cell>
+                <.table_default_header_cell class="min-w-64">
+                  {gettext("Why")}
+                </.table_default_header_cell>
                 <.table_default_header_cell priority={1}>
                   {gettext("Last seen")}
                 </.table_default_header_cell>
@@ -510,7 +518,7 @@ defmodule PhoenixKitWebAnalytics.Web.BotsLive do
                 <.table_default_cell lead class="max-w-lg">
                   <.link
                     patch={narrow_to(@filter, @view, group.key)}
-                    class="link-hover link font-mono text-xs"
+                    class="link-hover link break-words font-mono text-xs"
                   >
                     {group_title(@view, group)}
                   </.link>

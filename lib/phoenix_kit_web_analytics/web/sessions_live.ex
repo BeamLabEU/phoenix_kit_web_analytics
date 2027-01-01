@@ -124,6 +124,7 @@ defmodule PhoenixKitWebAnalytics.Web.SessionsLive do
           id="web-analytics-sessions"
           sessions={@sessions}
           names={@names}
+          viewer={assigns[:phoenix_kit_current_scope]}
           empty_message={gettext("No visits in this period.")}
         />
         <.pager

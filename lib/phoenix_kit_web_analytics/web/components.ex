@@ -27,6 +27,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   import PhoenixKitWeb.Components.Core.StatusDot
   import PhoenixKitWeb.Components.Core.TableDefault
 
+  alias PhoenixKit.Utils.Date, as: UtilsDate
   alias PhoenixKit.Utils.Number
   alias PhoenixKitWebAnalytics.Reports
 
@@ -321,6 +322,11 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   @doc """
   A headline number, optionally with its change against the previous period
   and an (i) explanation (the `:info` slot).
+
+  Core's plain `stat_card`, with this module's `info_tip/1` in its icon slot
+  rather than core's own `:info`: that panel is 16rem wide at every width and
+  takes up room while closed, so on a phone a tile whose (i) sits past the
+  middle of the screen made the whole page scroll sideways.
   """
   attr :id, :string, required: true
   attr :label, :string, required: true
@@ -333,7 +339,8 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
 
   def stat_tile(assigns) do
     ~H"""
-    <div id={@id}>
+    <%!-- A grid, so the card fills the height of its row of tiles. --%>
+    <div id={@id} class="grid">
       <.stat_card
         variant="plain"
         rounded="xl"
@@ -342,9 +349,12 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
         delta={@delta}
         delta_good={@delta_good}
         delta_unit={@delta_unit}
-        info_align={@info_align}
       >
-        <:info :if={@info != []}>{render_slot(@info)}</:info>
+        <:icon :if={@info != []}>
+          <.info_tip id={"#{@id}-info"} title={@label} align={@info_align}>
+            {render_slot(@info)}
+          </.info_tip>
+        </:icon>
       </.stat_card>
     </div>
     """
@@ -722,6 +732,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   attr :sessions, :list, required: true
   attr :names, :map, default: %{}
   attr :now, :any, default: nil
+  attr :viewer, :any, default: nil, doc: "the signed-in scope, whose time zone the times are in"
   attr :empty_message, :string, default: nil
 
   def sessions_table(assigns) do
@@ -744,7 +755,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
       card_fields={
         fn session ->
           [
-            %{label: gettext("Started"), value: format_time(session.started_at, @now)},
+            %{label: gettext("Started"), value: format_time(session.started_at, @now, @viewer)},
             %{label: gettext("Landed on"), value: session.entry_path},
             %{label: gettext("Pages"), value: format_number(session.pageviews)},
             %{label: gettext("Duration"), value: format_duration(session.seconds)},
@@ -787,7 +798,7 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
               navigate={PhoenixKitWebAnalytics.Paths.session(session.session_id)}
               class="text-primary hover:underline"
             >
-              {format_time(session.started_at, @now)}
+              {format_time(session.started_at, @now, @viewer)}
             </.link>
           </.table_default_cell>
           <.table_default_cell class="whitespace-nowrap">
@@ -841,21 +852,21 @@ defmodule PhoenixKitWebAnalytics.Web.Components do
   def session_source(session), do: channel_label(session[:medium])
 
   @doc """
-  A timestamp for a list: the time alone for today, the date and time
-  otherwise.
+  A timestamp for a list, as `viewer` (the signed-in scope; `nil` is the
+  site's time zone) reads it: the time alone for the viewer's today, the date
+  and time otherwise.
   """
-  @spec format_time(DateTime.t() | NaiveDateTime.t() | nil, DateTime.t() | nil) :: String.t()
-  def format_time(nil, _now), do: "—"
+  @spec format_time(DateTime.t() | NaiveDateTime.t() | nil, DateTime.t() | nil, term()) ::
+          String.t()
+  def format_time(at, now, viewer \\ nil)
+  def format_time(nil, _now, _viewer), do: "—"
 
-  def format_time(%NaiveDateTime{} = at, now),
-    do: at |> DateTime.from_naive!("Etc/UTC") |> format_time(now)
+  def format_time(at, now, viewer) do
+    day = &UtilsDate.for_viewer(&1, viewer, as: :date)
 
-  def format_time(%DateTime{} = at, now) do
-    today = (now || DateTime.utc_now()) |> DateTime.to_date()
-
-    if Date.compare(DateTime.to_date(at), today) == :eq,
-      do: Calendar.strftime(at, "%H:%M:%S"),
-      else: Calendar.strftime(at, "%Y-%m-%d %H:%M")
+    if day.(at) == day.(now || DateTime.utc_now()),
+      do: UtilsDate.for_viewer(at, viewer, as: :time, seconds: true),
+      else: UtilsDate.for_viewer(at, viewer)
   end
 
   # ── vocabulary labels ──────────────────────────────────────────────────────

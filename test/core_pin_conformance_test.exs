@@ -12,9 +12,9 @@ defmodule PhoenixKitWebAnalytics.CorePinConformanceTest do
   repo's own test run would notice.
 
   The requirement is `>= 3.15.0 and < 4.0.0`: the floor is the core this
-  module is built and tested against. It calls `Scope.held_roles/1`,
-  `PhoenixKit.Admin.Events.subscribe_to_sessions/0` and
-  `subscribe_to_users/0` directly, which need 3.5.0 or later. The
+  module is built and tested against, and the first with what it calls:
+  `PhoenixKit.Migrations.ModuleChain`, `PhoenixKit.Utils.Date.for_viewer/3`
+  and the newer options of `stat_card`, `bar_chart` and `nav_tabs`. The
   ceiling is open through every core 3.x.
   """
 

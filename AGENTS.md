@@ -313,11 +313,16 @@ can't, stays optional, and never writes a cookie or storage.
   and degrade. A broken analytics read costs a missing row, never a failed page.
 - **`enabled?/0` must answer `false` when it can't tell.** Boot ordering and a
   stopped test sandbox both hit this.
-- **Charts are server-rendered**: core's SVG components (`bar_chart` etc.),
-  or plain HTML/CSS where they can't do the job (the Overview's
-  `traffic_chart` draws its own bars so a day's figure shows at once on
-  hover, empty days included). Do not add a charting library, here or to
+- **Charts are server-rendered**: core's SVG components (the Overview's
+  `traffic_chart` is core's `bar_chart` with `hover={:overlay}`, so a day's
+  figure shows at once on hover, empty days included), or plain HTML/CSS
+  where they can't do the job. Do not add a charting library, here or to
   the host.
+- **A moment on a page is in the viewer's time zone**: `format_time/3` in a
+  list, core's `Date.for_viewer/3` elsewhere, both given the signed-in scope.
+  Never `Calendar.strftime/2` on a stored time: the same visit would read
+  differently on two pages. Report periods, chart buckets and daily totals
+  stay UTC days (the rollups are per UTC day).
 - **Client JavaScript ships through `js_sources/0`**, never an inline
   `<script>` (the legacy `<.beacon />` component is the one exception, kept
   for hosts already using it).
@@ -345,7 +350,10 @@ Module-owned and versioned, following `PhoenixKitBoards.Migrations`:
 `migrated_version_runtime/1`, `up/1`, `down/1`, tracks the installed version in
 a `COMMENT ON TABLE` on `phoenix_kit_web_analytics_events`, and is returned from
 `migration_module/0`. `mix phoenix_kit.update` in the host generates the
-migration that calls it.
+migration that calls it. The version is read and written through core's
+`PhoenixKit.Migrations.ModuleChain` (bare-number marker, `unmarked_version: 1`:
+keep both, installed sites carry that marker); an unreadable catalog raises and
+must never read as 0, which the update task takes for "not installed".
 
 Versions: V01 tables; V02 `engaged_ms`, `scroll_depth`, `target` +
 `(session_id, inserted_at)` index; V03 `session_start` (backfilled in batches by
